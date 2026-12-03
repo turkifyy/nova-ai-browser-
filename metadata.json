@@ -1,0 +1,5 @@
+{
+  "name": "Browser Use WebUI",
+  "description": "Control your browser with AI assistance — Gradio-style WebUI for Browser Use & Deep Research agents.",
+  "requestFramePermissions": []
+}
