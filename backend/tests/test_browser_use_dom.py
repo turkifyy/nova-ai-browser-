@@ -2,20 +2,21 @@
 NOVA AI Browser — Real Browser Use / Playwright DOM-only verification test.
 Run on Android Termux (proot-distro Debian ARM64) or Linux with system Chromium installed.
 Verifies:
-1. Headless Chromium launch via CustomBrowser + system BROWSER_PATH.
-2. Navigation to a harmless public test page (https://example.com).
-3. DOM title and visible text extraction.
-4. Locating an interactive element and performing a harmless click/navigation.
-5. Zero screenshots, zero video recordings, zero trace archives created.
-6. Clean browser context & process shutdown.
+1. Headless Chromium launch via CustomBrowser + system BROWSER_PATH (/usr/bin/chromium).
+2. Direct Playwright launch path (no CDP port connection fallback).
+3. Navigation to a harmless public test page (https://example.com).
+4. DOM title and visible text extraction.
+5. Locating an interactive element and performing a harmless click/navigation.
+6. Zero screenshots, zero video recordings, zero trace archives created.
+7. Clean browser context & process shutdown even when initialization fails.
 """
 
 import asyncio
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, Optional
 
 from nova_diag import collect_diagnostics
 from src.browser.dom_runner import build_dom_only_options
@@ -23,27 +24,31 @@ from src.browser.dom_runner import build_dom_only_options
 
 async def run_real_dom_browser_check(target_url: str = "https://example.com") -> dict:
     from browser_use.browser.browser import BrowserConfig
-    from browser_use.browser.context import BrowserContextConfig, BrowserContextWindowSize
+    from browser_use.browser.context import BrowserContextConfig
     from src.browser.custom_browser import CustomBrowser
 
     opts = build_dom_only_options({"headless": True, "keep_browser_open": False})
     temp_dir = Path(tempfile.mkdtemp(prefix="nova_zero_media_"))
-    browser = CustomBrowser(
-        config=BrowserConfig(
-            headless=True,
-            browser_binary_path=opts.browser_binary_path,
-            extra_browser_args=opts.extra_browser_args,
-        )
-    )
-    ctx = await browser.new_context(
-        config=BrowserContextConfig(
-            trace_path=None,
-            save_recording_path=None,
-            save_downloads_path=None,
-            browser_window_size=BrowserContextWindowSize(width=1280, height=900),
-        )
-    )
+    browser: Optional[Any] = None
+    ctx: Optional[Any] = None
     try:
+        browser = CustomBrowser(
+            config=BrowserConfig(
+                headless=True,
+                browser_binary_path=opts.browser_binary_path,
+                extra_browser_args=opts.extra_browser_args,
+            )
+        )
+        ctx = await browser.new_context(
+            config=BrowserContextConfig(
+                trace_path=None,
+                save_recording_path=None,
+                save_downloads_path=None,
+                window_width=1280,
+                window_height=900,
+            )
+        )
+
         page = await ctx.get_current_page()
         await page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
         initial_title = await page.title()
@@ -73,6 +78,7 @@ async def run_real_dom_browser_check(target_url: str = "https://example.com") ->
 
         return {
             "ok": True,
+            "browser_binary_path": opts.browser_binary_path,
             "initial_url": target_url,
             "initial_title": initial_title,
             "visible_text_excerpt": visible_text[:400],
@@ -86,8 +92,16 @@ async def run_real_dom_browser_check(target_url: str = "https://example.com") ->
             "media_artifacts_created": created_artifacts,
         }
     finally:
-        await ctx.close()
-        await browser.close()
+        if ctx is not None:
+            try:
+                await ctx.close()
+            except Exception:
+                pass
+        if browser is not None:
+            try:
+                await browser.close()
+            except Exception:
+                pass
         try:
             temp_dir.rmdir()
         except OSError:

@@ -241,7 +241,7 @@ async def _run_browser_task(record: TaskRecord, task_text: str, agent_cfg: Dict[
     try:
         from browser_use.agent.views import AgentHistoryList
         from browser_use.browser.browser import BrowserConfig
-        from browser_use.browser.context import BrowserContextConfig, BrowserContextWindowSize
+        from browser_use.browser.context import BrowserContextConfig
         from src.agent.browser_use.browser_use_agent import BrowserUseAgent
         from src.browser.custom_browser import CustomBrowser
         from src.controller.custom_controller import CustomController
@@ -275,15 +275,16 @@ async def _run_browser_task(record: TaskRecord, task_text: str, agent_cfg: Dict[
                 extra_browser_args=opts.extra_browser_args,
             )
         )
+        record.browser = browser
         ctx = await browser.new_context(
             config=BrowserContextConfig(
                 trace_path=None,
                 save_recording_path=None,
                 save_downloads_path=None,
-                browser_window_size=BrowserContextWindowSize(width=opts.window_width, height=opts.window_height),
+                window_width=opts.window_width,
+                window_height=opts.window_height,
             )
         )
-        record.browser = browser
         record.browser_context = ctx
 
         async def on_step_end(agent_instance: Any) -> None:
