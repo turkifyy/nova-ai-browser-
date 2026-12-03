@@ -192,7 +192,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({ authToken, onLoadFileT
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Repository</label>
-            <input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="nova-osama-ai-browser" className="nova-input font-mono text-xs" />
+            <input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="nova-ai-browser-" className="nova-input font-mono text-xs" />
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Branch</label>

@@ -9,7 +9,7 @@ A lightweight, single-owner personal AI browser and coding agent built on top of
 - **Android / Local Python Runtime (`/backend`)**:
   - `backend/nova_api.py`: FastAPI runtime serving DOM-only `BrowserUseAgent` (`use_vision=False`, zero screenshots/videos/traces), diagnostics, providers, GitHub, Cloudflare MCP, and patch engine.
   - `backend/nova_diag.py`: Honest environment/dependency checker (ARM64, Termux, `proot-distro`, libc, Python packages, system Chromium).
-  - `backend/scripts/termux_setup.sh`: Non-root Android Termux (`proot-distro` Ubuntu ARM64 + system `chromium`) installer.
+  - `backend/scripts/termux_setup.sh`: Non-root Android Termux (`proot-distro` Debian ARM64 + native Debian `.deb` `chromium`) installer.
 
 ## Zero Screenshots & Zero Recording Policy
 
@@ -17,20 +17,39 @@ A lightweight, single-owner personal AI browser and coding agent built on top of
 - `use_vision=False` is enforced across agent execution and `build_dom_only_options()`.
 - Playwright trace archives, video recording paths, GIF generation, and `0.1s` screenshot streaming loops have been removed.
 
-## Running on Android Termux (Non-Root)
+## Running on Android Termux (Non-Root, Debian ARM64)
 
-1. In Termux on ARM64 Android:
+1. Install Termux (from F-Droid or GitHub Releases), grant storage access, and clone the repository into Termux `$HOME`:
+   ```bash
+   termux-setup-storage
+   pkg update -y && pkg install -y git curl proot-distro
+   cd ~
+   git clone https://github.com/turkifyy/nova-ai-browser-.git
+   cd ~/nova-ai-browser-
+   ```
+2. Run Stage 1 on the Termux host to install `proot-distro` Debian ARM64:
    ```bash
    bash backend/scripts/termux_setup.sh
    ```
-2. Inside the `proot-distro` Ubuntu environment, set `.env` (`NOVA_OWNER_TOKEN`, `GOOGLE_API_KEY`, etc.) and start the Python backend:
+3. Enter Debian ARM64 with Termux `$HOME` shared (`--termux-home`) and run Stage 2 to install Python, Debian Chromium, and `requirements-nova.txt`:
    ```bash
-   cd backend
-   PYTHONPATH=. python3 nova_api.py
+   proot-distro login --termux-home debian -- bash "$HOME/nova-ai-browser-/backend/scripts/termux_setup.sh"
    ```
-3. Run diagnostics directly at any time:
+4. Inside Debian ARM64 (`proot-distro login --termux-home debian`), start the FastAPI backend:
    ```bash
+   cd "$HOME/nova-ai-browser-/backend"
+   source .venv-nova/bin/activate
+   export NOVA_OWNER_TOKEN="<strong-secret>"
+   export BROWSER_PATH="$(command -v chromium || command -v chromium-browser)"
+   export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+   PYTHONPATH=. uvicorn nova_api:app --host 127.0.0.1 --port 7788
+   ```
+5. Run runtime diagnostics and the non-destructive DOM-only browser verification check inside Debian:
+   ```bash
+   cd "$HOME/nova-ai-browser-"
+   source backend/.venv-nova/bin/activate
    PYTHONPATH=backend python3 backend/nova_diag.py
+   PYTHONPATH=backend BROWSER_PATH="$(command -v chromium || command -v chromium-browser)" python3 backend/tests/test_browser_use_dom.py
    ```
 
 ## Running the Web UI Gateway
@@ -40,4 +59,4 @@ npm install
 npm run dev
 ```
 
-Configure `NOVA_BACKEND_URL` in `.env` (for example via a private Tailscale/Cloudflare Tunnel URL to your Android runtime) to run live browser tasks from the web interface.
+Configure `NOVA_BACKEND_URL` in `.env` (for example via Cloudflare Quick Tunnel `cloudflared tunnel --url http://127.0.0.1:7788`) to connect the web interface to your Android runtime.

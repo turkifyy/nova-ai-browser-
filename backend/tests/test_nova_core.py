@@ -72,6 +72,24 @@ class TestDiagnostics(unittest.TestCase):
             self.assertFalse(diag["can_run_browser_use"])
             self.assertEqual(diag["status"], "blocked")
 
+    def test_android_debian_proot_consistency(self):
+        repo_root = BACKEND_ROOT.parent
+        setup_sh = (BACKEND_ROOT / "scripts" / "termux_setup.sh").read_text(encoding="utf-8")
+        diag_py = (BACKEND_ROOT / "nova_diag.py").read_text(encoding="utf-8")
+        readme_md = (repo_root / "README.md").read_text(encoding="utf-8")
+
+        self.assertIn("proot-distro install debian", setup_sh)
+        self.assertIn("--termux-home", setup_sh)
+        self.assertNotIn("proot-distro install ubuntu", setup_sh)
+
+        self.assertIn("Debian ARM64", diag_py)
+        self.assertIn("--termux-home debian", diag_py)
+        self.assertNotIn("Ubuntu ARM64", diag_py)
+
+        self.assertIn("Debian ARM64", readme_md)
+        self.assertIn("--termux-home debian", readme_md)
+        self.assertNotIn("Ubuntu", readme_md)
+
 
 class TestProvidersCatalog(unittest.TestCase):
     def test_all_14_providers_present_with_metadata(self):

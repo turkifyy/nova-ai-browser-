@@ -104,7 +104,7 @@ def collect_diagnostics() -> Dict[str, Any]:
 
     if is_android_env and libc == "android-bionic" and not is_proot:
         blockers.append(
-            "Running directly under Android Bionic (plain Termux). Standard Playwright glibc binaries and several manylinux Python wheels cannot execute directly; run inside Termux proot-distro Ubuntu ARM64."
+            "Running directly under Android Bionic (plain Termux). Standard Playwright glibc binaries and several manylinux Python wheels cannot execute directly; run inside Termux proot-distro Debian ARM64 using: proot-distro login --termux-home debian."
         )
 
     if not chromium_path:
