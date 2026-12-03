@@ -123,6 +123,132 @@ class TestProvidersCatalog(unittest.TestCase):
         self.assertEqual(set(llm_config.PROVIDER_METADATA.keys()), expected)
 
 
+class TestDependencyCompatibility(unittest.TestCase):
+    def test_requirements_nova_supports_python_313_and_preserves_ibm_provider(self):
+        reqs = (BACKEND_ROOT / "requirements-nova.txt").read_text(encoding="utf-8")
+        lines = [ln.strip() for ln in reqs.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+        self.assertIn("langchain-ibm==0.3.22", lines)
+        self.assertNotIn("langchain-ibm==0.3.10", lines)
+        self.assertIn("langgraph==0.3.34", lines)
+        self.assertIn("browser-use==0.1.48", lines)
+
+        llm_src = (BACKEND_ROOT / "src" / "utils" / "llm_provider.py").read_text(encoding="utf-8")
+        self.assertIn("from langchain_ibm import ChatWatsonx", llm_src)
+        self.assertIn('if provider == "ibm":', llm_src)
+        self.assertIn("ChatWatsonx(", llm_src)
+
+    def test_termux_setup_detects_changed_requirements_hash_and_reuses_venv(self):
+        import hashlib
+
+        tmpdir = Path(tempfile.mkdtemp(prefix="nova_setup_hash_test_"))
+        try:
+            backend_dir = tmpdir / "backend"
+            scripts_dir = backend_dir / "scripts"
+            fake_bin = tmpdir / "fake_bin"
+            venv_bin = backend_dir / ".venv-nova" / "bin"
+            for d in (scripts_dir, fake_bin, venv_bin):
+                d.mkdir(parents=True, exist_ok=True)
+
+            setup_copy = scripts_dir / "termux_setup.sh"
+            setup_copy.write_text(
+                (BACKEND_ROOT / "scripts" / "termux_setup.sh").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            setup_copy.chmod(0o755)
+
+            (backend_dir / "nova_diag.py").write_text('print("{\\"status\\": \\"ok\\"}")\n', encoding="utf-8")
+
+            real_py = shutil.which("python3")
+            self.assertIsNotNone(real_py)
+
+            # Fake system binaries so Stage 2 never invokes host apt-get
+            for tool in ("git", "curl", "chromium"):
+                p = fake_bin / tool
+                p.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+                p.chmod(0o755)
+            for tool in ("apt-get", "apt-cache"):
+                p = fake_bin / tool
+                p.write_text("#!/usr/bin/env bash\necho 'unexpected apt call' >&2\nexit 99\n", encoding="utf-8")
+                p.chmod(0o755)
+
+            sys_py = fake_bin / "python3"
+            sys_py.write_text(
+                f"#!/usr/bin/env bash\n"
+                f"if [ \"${{1:-}}\" = \"-m\" ] && ( [ \"${{2:-}}\" = \"venv\" ] || [ \"${{2:-}}\" = \"pip\" ] ); then\n"
+                f"  exit 0\n"
+                f"fi\n"
+                f"exec \"{real_py}\" \"$@\"\n",
+                encoding="utf-8",
+            )
+            sys_py.chmod(0o755)
+
+            pip_log = tmpdir / "pip.log"
+            venv_py = venv_bin / "python3"
+            # Fake venv python3 handles import probe cleanly and delegates other -c calls (hashlib) to real python3
+            venv_py.write_text(
+                f"#!/usr/bin/env bash\n"
+                f"if [ \"${{1:-}}\" = \"-c\" ] && [[ \"${{2:-}}\" == import\\ browser_use* ]]; then\n"
+                f"  exit 0\n"
+                f"fi\n"
+                f"exec \"{real_py}\" \"$@\"\n",
+                encoding="utf-8",
+            )
+            venv_py.chmod(0o755)
+
+            venv_pip = venv_bin / "pip"
+            venv_pip.write_text(
+                f"#!/usr/bin/env bash\necho \"$*\" >> \"{pip_log}\"\nexit 0\n",
+                encoding="utf-8",
+            )
+            venv_pip.chmod(0o755)
+
+            (venv_bin / "activate").write_text(
+                f"export PATH=\"{venv_bin}:$PATH\"\n",
+                encoding="utf-8",
+            )
+            marker_file = backend_dir / ".venv-nova" / ".existing_marker"
+            marker_file.write_text("keep", encoding="utf-8")
+
+            req_file = backend_dir / "requirements-nova.txt"
+            req_file.write_text("langchain-ibm==0.3.10\n", encoding="utf-8")
+            old_hash = hashlib.sha256(req_file.read_bytes()).hexdigest()
+            (backend_dir / ".venv-nova" / ".nova-requirements.sha256").write_text(old_hash + "\n", encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
+            env.pop("PREFIX", None)
+
+            # 1) Matching hash -> skips pip install and reuses .venv-nova
+            res1 = subprocess.run(["bash", str(setup_copy)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("Reusing existing virtual environment", res1.stdout)
+            self.assertIn("skipping pip install", res1.stdout)
+            self.assertFalse(pip_log.exists())
+
+            # 2) Changed requirements-nova.txt (0.3.10 -> 0.3.22) -> detects hash change, reuses .venv-nova, reinstalls
+            req_file.write_text("langchain-ibm==0.3.22\n", encoding="utf-8")
+            new_hash = hashlib.sha256(req_file.read_bytes()).hexdigest()
+            res2 = subprocess.run(["bash", str(setup_copy)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("Reusing existing virtual environment", res2.stdout)
+            self.assertIn("Installing Python dependencies from requirements-nova.txt", res2.stdout)
+            self.assertTrue(marker_file.exists())
+            log_txt = pip_log.read_text(encoding="utf-8")
+            self.assertIn("install --upgrade pip", log_txt)
+            self.assertIn("install -r", log_txt)
+            self.assertEqual(
+                (backend_dir / ".venv-nova" / ".nova-requirements.sha256").read_text(encoding="utf-8").strip(),
+                new_hash,
+            )
+
+            # 3) Next run with updated hash -> skips pip install again
+            pip_log.unlink()
+            res3 = subprocess.run(["bash", str(setup_copy)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("skipping pip install", res3.stdout)
+            self.assertFalse(pip_log.exists())
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 class TestGitHubSafetyGuards(unittest.TestCase):
     def test_blocks_main_master_and_force_push(self):
         with self.assertRaises(ProtectedBranchError):
