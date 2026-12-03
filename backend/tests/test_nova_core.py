@@ -79,15 +79,25 @@ class TestDiagnostics(unittest.TestCase):
         readme_md = (repo_root / "README.md").read_text(encoding="utf-8")
 
         self.assertIn("proot-distro install debian", setup_sh)
-        self.assertIn("--termux-home", setup_sh)
+        self.assertIn("--shared-home", setup_sh)
+        self.assertIn(r"""proot-distro login --shared-home debian -- bash -lc 'bash \"\$HOME/""", setup_sh)
+        self.assertIn(".nova-requirements.sha256", setup_sh)
+        self.assertNotIn("--termux-home", setup_sh)
         self.assertNotIn("proot-distro install ubuntu", setup_sh)
+        self.assertNotIn("chromium-browser || true", setup_sh)
 
         self.assertIn("Debian ARM64", diag_py)
-        self.assertIn("--termux-home debian", diag_py)
+        self.assertIn("--shared-home debian", diag_py)
+        self.assertNotIn("--termux-home", diag_py)
         self.assertNotIn("Ubuntu ARM64", diag_py)
 
         self.assertIn("Debian ARM64", readme_md)
-        self.assertIn("--termux-home debian", readme_md)
+        self.assertIn(
+            "proot-distro login --shared-home debian -- bash -lc 'bash \"$HOME/nova-ai-browser-/backend/scripts/termux_setup.sh\"'",
+            readme_md,
+        )
+        self.assertIn("$HOME/nova-ai-browser-/backend", readme_md)
+        self.assertNotIn("--termux-home", readme_md)
         self.assertNotIn("Ubuntu", readme_md)
 
 

@@ -31,12 +31,13 @@ A lightweight, single-owner personal AI browser and coding agent built on top of
    ```bash
    bash backend/scripts/termux_setup.sh
    ```
-3. Enter Debian ARM64 with Termux `$HOME` shared (`--termux-home`) and run Stage 2 to install Python, Debian Chromium, and `requirements-nova.txt`:
+3. Enter Debian ARM64 with Termux `$HOME` mounted at `/root` (`--shared-home`) and run Stage 2 (single quotes ensure `$HOME` expands inside Debian, not on the Termux host):
    ```bash
-   proot-distro login --termux-home debian -- bash "$HOME/nova-ai-browser-/backend/scripts/termux_setup.sh"
+   proot-distro login --shared-home debian -- bash -lc 'bash "$HOME/nova-ai-browser-/backend/scripts/termux_setup.sh"'
    ```
-4. Inside Debian ARM64 (`proot-distro login --termux-home debian`), start the FastAPI backend:
+4. Inside Debian ARM64 (`proot-distro login --shared-home debian`), start the FastAPI backend:
    ```bash
+   proot-distro login --shared-home debian
    cd "$HOME/nova-ai-browser-/backend"
    source .venv-nova/bin/activate
    export NOVA_OWNER_TOKEN="<strong-secret>"
@@ -47,9 +48,9 @@ A lightweight, single-owner personal AI browser and coding agent built on top of
 5. Run runtime diagnostics and the non-destructive DOM-only browser verification check inside Debian:
    ```bash
    cd "$HOME/nova-ai-browser-"
-   source backend/.venv-nova/bin/activate
-   PYTHONPATH=backend python3 backend/nova_diag.py
-   PYTHONPATH=backend BROWSER_PATH="$(command -v chromium || command -v chromium-browser)" python3 backend/tests/test_browser_use_dom.py
+   source "$HOME/nova-ai-browser-/backend/.venv-nova/bin/activate"
+   PYTHONPATH="$HOME/nova-ai-browser-/backend" python3 "$HOME/nova-ai-browser-/backend/nova_diag.py"
+   PYTHONPATH="$HOME/nova-ai-browser-/backend" BROWSER_PATH="$(command -v chromium || command -v chromium-browser)" python3 "$HOME/nova-ai-browser-/backend/tests/test_browser_use_dom.py"
    ```
 
 ## Running the Web UI Gateway
