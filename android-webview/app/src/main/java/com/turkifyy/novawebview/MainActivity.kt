@@ -181,7 +181,7 @@ class MainActivity : Activity() {
         }
         addressInput = EditText(this).apply {
             hint = "https://example.com"
-            singleLine = true
+            setSingleLine(true)
             textSize = 13f
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
