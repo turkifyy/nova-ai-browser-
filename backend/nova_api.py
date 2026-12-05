@@ -230,6 +230,17 @@ async def _cleanup_browser(record: TaskRecord, keep_open: bool) -> None:
 
 
 async def _run_browser_task(record: TaskRecord, task_text: str, agent_cfg: Dict[str, Any], browser_cfg: Dict[str, Any]) -> None:
+
+    # NOVA_ANDROID_WEBVIEW_DISPATCH
+    # The Android companion app owns the WebView; no ADB, CDP, or Playwright browser is used.
+    if (
+        str(browser_cfg.get("engine", "")).lower() == "android_webview"
+        or os.getenv("NOVA_BROWSER_ENGINE", "").strip().lower() == "android_webview"
+    ):
+        from src.browser.android_webview_agent import run_android_webview_task
+        await run_android_webview_task(record, task_text, agent_cfg)
+        return
+
     diag = collect_diagnostics()
     if not diag.get("can_run_browser_use"):
         record.status = "error"
@@ -248,7 +259,7 @@ async def _run_browser_task(record: TaskRecord, task_text: str, agent_cfg: Dict[
 
         llm = get_llm_model(
             provider=agent_cfg.get("llm_provider", "google"),
-            model_name=agent_cfg.get("llm_model_name", "gemini-2.5-flash"),
+            model_name=agent_cfg.get("llm_model_name", "gemini-3.5-flash-lite"),
             temperature=float(agent_cfg.get("llm_temperature", 0.4)),
             base_url=agent_cfg.get("llm_base_url", ""),
             api_key=agent_cfg.get("llm_api_key", ""),
@@ -325,7 +336,7 @@ async def _run_ai_task(record: TaskRecord, task_text: str, agent_cfg: Dict[str, 
     try:
         llm = get_llm_model(
             provider=agent_cfg.get("llm_provider", "google"),
-            model_name=agent_cfg.get("llm_model_name", "gemini-2.5-flash"),
+            model_name=agent_cfg.get("llm_model_name", "gemini-3.5-flash-lite"),
             temperature=float(agent_cfg.get("llm_temperature", 0.4)),
             base_url=agent_cfg.get("llm_base_url", ""),
             api_key=agent_cfg.get("llm_api_key", ""),
