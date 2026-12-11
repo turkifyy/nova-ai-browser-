@@ -1,7 +1,7 @@
 # NOVA AI Browser — Lightweight Headless Backend Dependencies
 # Excludes VNC/Xvfb/video/GIF recording overhead.
-browser-use==0.1.48
-pyperclip==1.9.0
+browser-use==0.13.14
+pyperclip==1.11.0
 MainContentExtractor==0.0.4
 fastapi>=0.115.0
 uvicorn>=0.32.0
@@ -9,9 +9,9 @@ httpx>=0.27.0
 python-dotenv>=1.0.0
 pydantic>=2.0.0
 json-repair
-langchain-mistralai==0.2.4
+langchain-mistralai==0.2.12
 langchain-ibm==0.3.22
 langchain_mcp_adapters>=0.0.9
 mcp>=1.2.0
-langgraph==0.3.34
+langgraph==0.6.11
 langchain-community
