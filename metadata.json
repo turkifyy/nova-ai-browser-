@@ -1,0 +1,8 @@
+{
+  "name": "nova-osama-ai-browser",
+  "description": "Imported from GitHub",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

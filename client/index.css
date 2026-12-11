@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Light Mode Tokens — Studio Daylight SaaS */
+  --nova-bg: #fafafa;
+  --nova-bg-subtle: #f4f4f5;
+  --nova-sidebar: #ffffff;
+  --nova-surface: #ffffff;
+  --nova-surface-muted: #f4f4f5;
+  --nova-code-bg: #f8fafc;
+  --nova-border: #e4e4e7;
+  --nova-border-strong: #d4d4d8;
+  --nova-text: #09090b;
+  --nova-text-secondary: #52525b;
+  --nova-text-muted: #71717a;
+
+  --nova-accent: #ea580c;
+  --nova-accent-text: #c2410c;
+  --nova-accent-soft: rgba(234, 88, 12, 0.1);
+  --nova-accent-border: rgba(234, 88, 12, 0.28);
+
+  --nova-cta-bg: #18181b;
+  --nova-cta-fg: #fafafa;
+  --nova-cta-hover: #27272a;
+
+  --nova-success-fg: #047857;
+  --nova-success-bg: rgba(16, 185, 129, 0.08);
+  --nova-success-border: rgba(16, 185, 129, 0.28);
+
+  --nova-warning-fg: #b45309;
+  --nova-warning-bg: rgba(245, 158, 11, 0.09);
+  --nova-warning-border: rgba(245, 158, 11, 0.28);
+
+  --nova-error-fg: #b91c1c;
+  --nova-error-bg: rgba(239, 68, 68, 0.08);
+  --nova-error-border: rgba(239, 68, 68, 0.28);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Dark Mode Tokens — Deep Obsidian Developer SaaS */
+  --nova-bg: #09090b;
+  --nova-bg-subtle: #111114;
+  --nova-sidebar: #0c0c0f;
+  --nova-surface: #121216;
+  --nova-surface-muted: #18181d;
+  --nova-code-bg: #0a0a0d;
+  --nova-border: #232329;
+  --nova-border-strong: #32323b;
+  --nova-text: #fafafa;
+  --nova-text-secondary: #a1a1aa;
+  --nova-text-muted: #71717a;
+
+  --nova-accent: #f97316;
+  --nova-accent-text: #fb923c;
+  --nova-accent-soft: rgba(249, 115, 22, 0.12);
+  --nova-accent-border: rgba(249, 115, 22, 0.32);
+
+  --nova-cta-bg: #fafafa;
+  --nova-cta-fg: #09090b;
+  --nova-cta-hover: #e4e4e7;
+
+  --nova-success-fg: #34d399;
+  --nova-success-bg: rgba(16, 185, 129, 0.1);
+  --nova-success-border: rgba(16, 185, 129, 0.28);
+
+  --nova-warning-fg: #fbbf24;
+  --nova-warning-bg: rgba(245, 158, 11, 0.1);
+  --nova-warning-border: rgba(245, 158, 11, 0.28);
+
+  --nova-error-fg: #f87171;
+  --nova-error-bg: rgba(239, 68, 68, 0.1);
+  --nova-error-border: rgba(239, 68, 68, 0.28);
+}
+
+html,
+body {
+  background-color: var(--nova-bg);
+  color: var(--nova-text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nova-surface {
+  background-color: var(--nova-surface);
+  border: 1px solid var(--nova-border);
+  border-radius: 0.75rem;
+}
+
+.nova-input {
+  background-color: var(--nova-bg-subtle);
+  border: 1px solid var(--nova-border);
+  border-radius: 0.5rem;
+  color: var(--nova-text);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  width: 100%;
+  outline: none;
+  min-height: 44px;
+  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nova-input::placeholder {
+  color: var(--nova-text-muted);
+}
+
+.nova-input:focus {
+  border-color: var(--nova-accent);
+  box-shadow: 0 0 0 2px var(--nova-accent-soft);
+}
+
+.nova-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nova-code-block {
+  background-color: var(--nova-code-bg);
+  border: 1px solid var(--nova-border);
+  border-radius: 0.5rem;
+  color: var(--nova-text);
+}
+
+/* Custom hairline scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--nova-border-strong);
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,612 @@
+ NOVA AI BROWSER COMPLETE UI/UX REDESIGN
+
+ROLE AND MISSION
+
+Act as a world-class Senior UI/UX Designer, Product Designer, Frontend Architect, and Full-Stack Engineer.
+
+Your mission is to transform the existing NOVA AI Browser interface into a premium, modern, intelligent AI browser automation platform inspired by the visual design language, layout, theme, and user experience of the Browser Use platform.
+
+Primary visual reference: Browser Use platform.
+
+Target approximately 97% visual similarity in the overall design language, visual hierarchy, layout composition, spacing, component styling, and user experience wherever technically and legally appropriate.
+
+Do not copy proprietary logos, branding, or copyrighted assets. Create an original NOVA identity while closely following the reference platform's visual direction.
+
+This is a complete professional UI/UX redesign, NOT a new application.
+
+---
+
+1. CRITICAL RULE: PRESERVE THE EXISTING PROJECT
+
+Before changing anything:
+
+1. Inspect the entire existing project structure.
+2. Understand the current frontend architecture, backend communication, APIs, authentication, state management, and existing components.
+3. Identify every existing feature and how it works.
+4. Understand how the Android WebView application communicates with the local backend and Android bridge.
+5. Identify all existing routes, API endpoints, configuration variables, and integrations.
+
+DO NOT:
+
+- Rebuild the project from scratch.
+- Replace the existing backend.
+- Remove existing functionality.
+- Change working API endpoints unnecessarily.
+- Break authentication or session management.
+- Replace real functionality with mock data.
+- Introduce fake buttons or decorative controls that do nothing.
+- Remove existing integrations.
+- Change the browser automation engine.
+- Introduce unnecessary dependencies.
+- Require paid third-party services.
+- Introduce cloud dependencies where local functionality already exists.
+
+Preserve all existing working features and their original behavior.
+
+The redesign must be integrated into the current codebase.
+
+---
+
+2. VISUAL DESIGN DIRECTION
+
+Create a premium SaaS dashboard inspired by Browser Use.
+
+The design should communicate:
+
+- Advanced AI technology.
+- Intelligence and precision.
+- Professional browser automation.
+- Minimalism.
+- Reliability.
+- Speed.
+- A sophisticated developer-oriented product.
+
+The interface should feel like a premium commercial AI product, not a generic admin dashboard.
+
+Overall visual style
+
+Use:
+
+- Clean modern SaaS aesthetics.
+- Carefully balanced whitespace.
+- Sophisticated neutral colors.
+- Elegant typography.
+- Consistent rounded corners.
+- Subtle borders.
+- Refined shadows.
+- Minimal visual clutter.
+- Carefully designed icons.
+- Consistent component dimensions.
+- Clear visual hierarchy.
+
+Avoid:
+
+- Excessive gradients.
+- Overly colorful backgrounds.
+- Large unnecessary illustrations.
+- Excessive animations.
+- Cheap-looking dashboard templates.
+- Inconsistent spacing.
+- Oversized typography.
+- Excessive cards inside cards.
+
+Color system
+
+Study the visual reference and reproduce its overall color relationships as closely as possible.
+
+Create a centralized design token system for:
+
+- Primary background.
+- Secondary background.
+- Sidebar background.
+- Surface background.
+- Card background.
+- Primary text.
+- Secondary text.
+- Muted text.
+- Borders.
+- Primary accent.
+- Secondary accent.
+- Success.
+- Warning.
+- Error.
+- Hover states.
+- Focus states.
+
+The colors must remain consistent throughout the entire application.
+
+Do not choose unrelated colors for individual components.
+
+Typography
+
+Use a modern professional typography system.
+
+Prioritize:
+
+- Excellent readability.
+- Consistent font weights.
+- Carefully controlled font sizes.
+- Appropriate line heights.
+- Clear heading hierarchy.
+- Proper spacing between labels and values.
+
+Use a suitable modern font such as Inter or a similar professional sans-serif font, provided it does not introduce unnecessary loading dependencies.
+
+---
+
+3. APPLICATION LAYOUT
+
+Redesign the entire application layout.
+
+A. Main sidebar
+
+Create a sophisticated navigation sidebar inspired by the reference platform.
+
+Requirements:
+
+- NOVA AI Browser logo and identity at the top.
+- Clear navigation groups.
+- Professional icons.
+- Consistent item spacing.
+- Elegant active navigation indicator.
+- Subtle hover interactions.
+- Clear separation between groups.
+- User/account area at the bottom.
+- Responsive collapsed sidebar behavior when appropriate.
+
+Preserve all existing navigation destinations.
+
+The sidebar must include the existing application sections, such as:
+
+1. AI Agent
+2. Browser Agent
+3. AI Providers
+4. GitHub
+5. Cloudflare
+6. Code Workspace
+7. Apply Patches
+8. Settings
+
+You may improve the grouping and naming where appropriate, but do not remove any existing functionality.
+
+B. Main content area
+
+Create a clean and spacious content area.
+
+Requirements:
+
+- Consistent page margins.
+- Professional page headers.
+- Clear page titles and descriptions.
+- Contextual actions.
+- Consistent content widths.
+- Responsive layouts.
+- Proper alignment with the sidebar.
+
+Every page must follow the same design system.
+
+C. Top navigation
+
+If appropriate for the reference layout, implement a compact top navigation area containing:
+
+- Current page context.
+- Breadcrumbs where useful.
+- Account-related controls.
+- Theme switcher.
+- Relevant contextual actions.
+
+Do not overcrowd the top navigation.
+
+---
+
+4. REDESIGN EVERY EXISTING PAGE
+
+Do not redesign only the dashboard.
+
+Apply the new design consistently to every existing section.
+
+AI Agent
+
+Create a premium AI Agent workspace.
+
+Improve:
+
+- Prompt input area.
+- Task submission controls.
+- Agent status.
+- Execution feedback.
+- Results presentation.
+- Task history if already supported.
+- Loading and error states.
+
+Keep the existing AI Agent functionality intact.
+
+Browser Agent
+
+This is one of the most important parts of NOVA.
+
+Create a highly professional browser automation workspace.
+
+Improve:
+
+- Browser task input.
+- URL entry.
+- Browser execution controls.
+- Browser status.
+- Agent activity output.
+- Tool execution logs.
+- Result presentation.
+- Error handling.
+- Session controls.
+- Headless mode controls.
+- Keep-session-open controls.
+- Existing browser configuration fields.
+
+Make the interaction between the user and the browser agent feel intuitive and professional.
+
+Preserve the existing DOM-only browser automation architecture.
+
+Do not introduce screenshot-based automation, recording, or cloud browser dependencies.
+
+AI Providers
+
+Redesign the provider management interface.
+
+Improve:
+
+- Provider selection.
+- Model selection.
+- Configuration forms.
+- API key input presentation.
+- Connection status.
+- Validation feedback.
+- Active provider indicators.
+
+Preserve existing provider integrations and configuration logic.
+
+Never expose API keys or other secrets in visible logs.
+
+GitHub
+
+Create a professional integration management interface.
+
+Preserve all existing GitHub functionality.
+
+Improve the presentation of:
+
+- Repository information.
+- Connection status.
+- Branch information.
+- Commits.
+- Build information.
+- Existing repository actions.
+
+Do not invent repository data.
+
+Cloudflare
+
+Redesign the existing Cloudflare integration interface.
+
+Preserve existing functionality and configuration.
+
+Code Workspace
+
+Create a professional developer workspace.
+
+Improve:
+
+- Code editor presentation.
+- File navigation.
+- Code readability.
+- Action toolbars.
+- Editor status.
+- Responsive behavior.
+
+Do not remove existing editor functionality.
+
+Apply Patches
+
+Create a polished patch management workspace.
+
+Improve:
+
+- Patch presentation.
+- Changed-file information.
+- Diff visualization.
+- Apply controls.
+- Validation feedback.
+- Success and failure states.
+
+Preserve the existing patch application logic.
+
+Settings
+
+Create a clean settings experience with organized sections.
+
+Preserve all existing settings and their behavior.
+
+---
+
+5. COMPONENT DESIGN SYSTEM
+
+Build a reusable component system.
+
+Create consistent components for:
+
+- Buttons.
+- Icon buttons.
+- Inputs.
+- Textareas.
+- Select menus.
+- Dropdown menus.
+- Cards.
+- Dialogs.
+- Modals.
+- Tooltips.
+- Tabs.
+- Badges.
+- Status indicators.
+- Toast notifications.
+- Loading indicators.
+- Empty states.
+- Error states.
+- Navigation items.
+- Tables.
+- Code blocks.
+- Execution logs.
+
+Every component must use the centralized design tokens.
+
+Avoid duplicated styling and inconsistent implementations.
+
+---
+
+6. MICRO-INTERACTIONS AND ANIMATIONS
+
+Add subtle, premium interactions.
+
+Examples:
+
+- Smooth sidebar transitions.
+- Elegant hover states.
+- Button press feedback.
+- Subtle modal transitions.
+- Smooth dropdown appearance.
+- Loading indicators.
+- Clear focus indicators.
+- Polished notification transitions.
+
+Animations must be lightweight.
+
+Do not sacrifice performance for visual effects.
+
+Respect reduced-motion accessibility preferences.
+
+---
+
+7. RESPONSIVE DESIGN — VERY IMPORTANT
+
+NOVA must work exceptionally well on Android phones and tablets.
+
+The current project is used on Android devices, so mobile responsiveness is a first-class requirement.
+
+Optimize for:
+
+- Small Android phones.
+- Large Android phones.
+- Android tablets.
+- Desktop browsers.
+
+On mobile:
+
+- Use a responsive navigation drawer or suitable compact sidebar.
+- Avoid horizontal overflow.
+- Make buttons touch-friendly.
+- Keep forms readable.
+- Ensure dialogs fit the viewport.
+- Make tables and logs usable.
+- Keep important actions accessible.
+- Avoid tiny controls.
+- Respect mobile keyboard behavior.
+
+Do not simply shrink the desktop interface.
+
+Design a genuinely responsive mobile experience.
+
+---
+
+8. LIGHT AND DARK THEMES
+
+If compatible with the existing architecture, provide professional light and dark themes.
+
+Both themes must be carefully designed.
+
+Requirements:
+
+- Consistent colors.
+- Readable contrast.
+- Correct component surfaces.
+- Proper borders.
+- Consistent active states.
+- Persistent theme preference if supported by the existing application architecture.
+
+Do not implement a theme switcher that does not actually work.
+
+---
+
+9. ACCESSIBILITY AND USABILITY
+
+Ensure:
+
+- Proper contrast.
+- Keyboard navigation.
+- Visible focus states.
+- Accessible labels.
+- Correct semantic elements.
+- Clear error messages.
+- Consistent interaction patterns.
+- Touch-friendly controls.
+
+Do not rely on color alone to communicate status.
+
+---
+
+10. PERFORMANCE AND TECHNICAL REQUIREMENTS
+
+The redesigned interface must remain lightweight and efficient.
+
+Requirements:
+
+- Reuse existing dependencies wherever possible.
+- Avoid unnecessary packages.
+- Avoid large visual libraries.
+- Avoid unnecessary background processes.
+- Avoid expensive animations.
+- Avoid unnecessary network requests.
+- Preserve existing local backend communication.
+- Maintain compatibility with the current Android WebView application.
+- Preserve the current build process.
+
+Do not add screenshot capture, screen recording, GIF recording, or trace storage.
+
+Maintain the existing privacy-oriented DOM-only automation architecture.
+
+The redesign must not increase the application's resource consumption unnecessarily.
+
+---
+
+11. IMPLEMENTATION STRATEGY
+
+Work carefully in phases.
+
+Phase 1 — Project inspection
+
+Inspect the existing project and identify the relevant frontend files and components.
+
+Do not modify anything before understanding the architecture.
+
+Phase 2 — Design analysis
+
+Analyze the Browser Use visual reference.
+
+Identify:
+
+- Layout structure.
+- Sidebar dimensions.
+- Navigation hierarchy.
+- Color palette.
+- Typography.
+- Spacing.
+- Cards.
+- Buttons.
+- Inputs.
+- Borders.
+- Component hierarchy.
+- Responsive behavior.
+
+Translate these observations into an original NOVA design system.
+
+Phase 3 — Design system implementation
+
+Create centralized theme tokens and reusable components.
+
+Phase 4 — Application redesign
+
+Redesign all existing pages while preserving their functionality.
+
+Phase 5 — Responsive optimization
+
+Verify the interface on phone, tablet, and desktop sizes.
+
+Phase 6 — Functional verification
+
+Verify that:
+
+- Navigation still works.
+- All existing buttons work.
+- Forms still submit correctly.
+- API communication still works.
+- Authentication still works.
+- Browser automation still works.
+- AI providers still work.
+- GitHub integration still works.
+- Cloudflare integration still works.
+- Code Workspace still works.
+- Apply Patches still works.
+- Settings still work.
+- Theme switching works if implemented.
+
+Phase 7 — Final quality assurance
+
+Inspect every page for:
+
+- Visual inconsistencies.
+- Broken layouts.
+- Overflow.
+- Missing icons.
+- Incorrect spacing.
+- Broken interactions.
+- Console errors.
+- Mobile usability issues.
+
+Fix all issues introduced by the redesign.
+
+---
+
+12. STRICT DEVELOPMENT RULES
+
+1. Work directly on the existing NOVA project.
+2. Preserve all existing working features.
+3. Do not delete existing functionality.
+4. Do not replace real data with demonstration data.
+5. Do not create fake integration statuses.
+6. Do not introduce unnecessary backend changes.
+7. Do not expose secrets.
+8. Do not break Android WebView compatibility.
+9. Do not change the current browser automation behavior.
+10. Do not introduce paid services.
+11. Do not make destructive project changes.
+12. Do not claim a feature works unless it has actually been verified.
+
+If a design improvement requires a technical change, inspect the dependencies and implement the smallest safe change possible.
+
+If something cannot be redesigned without risking an existing feature, preserve the feature and redesign its presentation instead.
+
+---
+
+13. FINAL EXPECTED RESULT
+
+Deliver a complete, coherent, premium redesign of NOVA AI Browser.
+
+The final application should have:
+
+- A professional Browser Use-inspired visual identity.
+- A sophisticated and consistent dashboard.
+- A beautiful navigation system.
+- Modern and reusable components.
+- Fully redesigned existing sections.
+- Excellent Android responsiveness.
+- Smooth and subtle interactions.
+- Consistent light and dark themes if supported.
+- Preserved existing functionality.
+- Preserved backend compatibility.
+- No fake features.
+- No broken integrations.
+
+The final result should feel like a carefully designed, commercially competitive AI browser automation platform.
+
+IMPORTANT: Do not stop after creating a mockup or redesigning a single page. Implement the complete redesign in the actual existing project.
+
+Before finishing, provide a concise implementation report containing:
+
+1. Files changed.
+2. Pages redesigned.
+3. Components created or improved.
+4. Existing functionality preserved.
+5. Tests performed.
+6. Any remaining issues.
+
+Your highest priority is achieving an exceptional visual result while preserving the stability and functionality of the existing NOVA AI Browser.
+
+Reference : 
+https://cloud.browser-use.com/
