@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y \
     libasound2 \
     libatk1.0-0 \
     libatk-bridge2.0-0 \
+    libatomic1 \
     libcups2 \
     libdbus-1-3 \
     libdrm2 \
