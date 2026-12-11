@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  packages: write
+
 env:
   GITHUB_CR_REPO: ghcr.io/turkifyy/nova-ai-browser
 
