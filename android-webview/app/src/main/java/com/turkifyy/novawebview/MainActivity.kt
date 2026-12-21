@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var addressInput: EditText
     private lateinit var bridgeToken: String
     private lateinit var bridgeServer: LocalBridgeServer
+    private lateinit var backendPoller: AndroidBackendPoller
     private var showingBrowser = false
     private var webViewsAttached = false
     private val navigationLock = Any()
@@ -53,6 +54,8 @@ class MainActivity : Activity() {
         showConsole()
         consoleWebView.loadUrl(CONSOLE_URL)
         updateStatus("Bridge starting on 127.0.0.1:$BRIDGE_PORT")
+        backendPoller = AndroidBackendPoller(this, bridgeToken)
+        backendPoller.start()
     }
 
     private fun loadOrCreateBridgeToken(): String {
@@ -848,6 +851,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::backendPoller.isInitialized) backendPoller.stop()
         if (::bridgeServer.isInitialized) bridgeServer.stop()
         if (::consoleWebView.isInitialized) consoleWebView.destroy()
         if (::browserWebView.isInitialized) browserWebView.destroy()

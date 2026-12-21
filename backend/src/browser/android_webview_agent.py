@@ -9,13 +9,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict
+from src.browser.android_bridge_transport import ANDROID_BRIDGE_TRANSPORT
 
 
-BRIDGE_URL = os.getenv("NOVA_MOBILE_BROWSER_URL", "http://127.0.0.1:17878").rstrip("/")
 BRIDGE_TOKEN = os.getenv("NOVA_MOBILE_BROWSER_TOKEN", "").strip()
 
 
@@ -52,39 +50,10 @@ def _tool_display(name: str, args: Dict[str, Any]) -> tuple[str, str]:
     return labels.get(name, (name, json.dumps(args, ensure_ascii=False)[:80]))
 
 
-def _sync_request(path: str, method: str = "GET", payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
-    url = f"{BRIDGE_URL}{path}"
-    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {"Accept": "application/json"}
-    if data is not None:
-        headers["Content-Type"] = "application/json; charset=utf-8"
-        headers["Authorization"] = f"Bearer {BRIDGE_TOKEN}"
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(request, timeout=18) as response:
-            raw = response.read(256 * 1024)
-            result = json.loads(raw.decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read(4096).decode("utf-8", errors="replace")
-        raise RuntimeError(f"Android WebView bridge returned HTTP {exc.code}: {detail}") from exc
-    except Exception as exc:
-        raise RuntimeError(
-            f"Cannot reach NOVA Android WebView at {url}. Keep the NOVA Android app open; "
-            f"verify that its Bridge status says listening. Details: {exc}"
-        ) from exc
-    if not isinstance(result, dict):
-        raise RuntimeError("Android WebView bridge returned an invalid response")
-    return result
-
-
 async def _bridge_command(action: str, **kwargs: Any) -> Dict[str, Any]:
-    return await asyncio.to_thread(
-        _sync_request,
-        "/v1/command",
-        "POST",
-        {"action": action, **kwargs},
+    return await ANDROID_BRIDGE_TRANSPORT.submit(
+        action, kwargs, timeout_sec=60,
     )
-
 
 def _response_text(content: Any) -> str:
     if isinstance(content, str):
@@ -525,9 +494,12 @@ async def run_android_webview_task(record: Any, task_text: str, agent_cfg: Dict[
         return
 
     try:
-        health = await asyncio.to_thread(_sync_request, "/health", "GET", None)
-        if not health.get("ok") or health.get("service") != "nova-android-webview":
-            raise RuntimeError("The NOVA Android app did not return a valid WebView bridge health response")
+        connected = await ANDROID_BRIDGE_TRANSPORT.wait_for_client(timeout_sec=20)
+        if not connected:
+            raise RuntimeError(
+                "NOVA Android companion is not connected to the Python backend. "
+                "Keep the NOVA Android app open and verify its bridge pairing."
+            )
 
         tools = _tool_definitions(_bridge_command)
         provider = str(agent_cfg.get("llm_provider", "google")).strip().lower()

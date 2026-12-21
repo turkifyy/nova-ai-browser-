@@ -6,6 +6,7 @@ official GitHub & Cloudflare MCP integrations, and approval-gated patch applicat
 """
 
 import asyncio
+import json
 import hmac
 import logging
 import os
@@ -16,10 +17,11 @@ from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from nova_diag import collect_diagnostics
 from src.browser.dom_runner import build_dom_only_options
+from src.browser.android_bridge_transport import ANDROID_BRIDGE_TRANSPORT
 from src.integrations import cloudflare_client, github_client
 from src.patches import patch_manager
 from src.utils import config as llm_config
@@ -53,6 +55,21 @@ def verify_owner_token(authorization: Optional[str] = Header(default=None)) -> s
     if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(status_code=403, detail="Invalid owner token.")
     return "owner"
+
+
+
+def verify_android_bridge_token(
+    authorization: Optional[str] = Header(default=None),
+) -> str:
+    expected = os.getenv("NOVA_MOBILE_BROWSER_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Android bridge is not paired.")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bridge authentication required.")
+    provided = authorization[7:].strip()
+    if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+        raise HTTPException(status_code=403, detail="Invalid bridge token.")
+    return "android-bridge"
 
 
 @dataclass
@@ -189,6 +206,11 @@ class CommandRunRequest(BaseModel):
     timeout_sec: int = 30
 
 
+class AndroidBridgeResultRequest(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    result: Dict[str, Any] = Field(default_factory=dict)
+
+
 app = FastAPI(title="NOVA AI Browser Local Runtime", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
@@ -208,6 +230,35 @@ async def health():
         "screenshots_disabled": True,
         "recordings_disabled": True,
     }
+
+
+
+@app.get("/api/android-bridge/next")
+async def android_bridge_next(
+    wait: float = 20,
+    _bridge: str = Depends(verify_android_bridge_token),
+):
+    command = await ANDROID_BRIDGE_TRANSPORT.next_command(
+        timeout_sec=max(0.1, min(wait, 25.0))
+    )
+    return {"ok": True, "command": command}
+
+
+@app.post("/api/android-bridge/result")
+async def android_bridge_result(
+    req: AndroidBridgeResultRequest,
+    _bridge: str = Depends(verify_android_bridge_token),
+):
+    try:
+        encoded = json.dumps(req.result, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid bridge result.")
+    if len(encoded) > 256 * 1024:
+        raise HTTPException(status_code=413, detail="Bridge result is too large.")
+    accepted = await ANDROID_BRIDGE_TRANSPORT.complete(req.id, req.result)
+    if not accepted:
+        raise HTTPException(status_code=404, detail="Command expired or unknown.")
+    return {"ok": True, "accepted": True}
 
 
 @app.get("/api/diagnostics")
