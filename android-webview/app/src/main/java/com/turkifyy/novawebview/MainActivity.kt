@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var browserWebView: WebView
     private lateinit var contentFrame: FrameLayout
     private lateinit var statusView: TextView
+    private lateinit var bridgeStatusView: TextView
     private lateinit var addressInput: EditText
     private lateinit var bridgeToken: String
     private lateinit var bridgeServer: LocalBridgeServer
@@ -204,6 +205,14 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(3), dp(10), dp(3))
         }
         root.addView(statusView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)))
+
+        bridgeStatusView = TextView(this).apply {
+            text = "Android backend bridge connecting..."
+            setTextColor(Color.rgb(255, 190, 90))
+            textSize = 11f
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }
+        root.addView(bridgeStatusView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)))
 
         contentFrame = FrameLayout(this)
         root.addView(contentFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -836,6 +845,21 @@ class MainActivity : Activity() {
 
     internal fun updateStatus(message: String) {
         runOnUiThread { if (::statusView.isInitialized) statusView.text = message.take(240) }
+    }
+
+    internal fun updateBridgeStatus(connected: Boolean) {
+        runOnUiThread {
+            if (::bridgeStatusView.isInitialized) {
+                bridgeStatusView.text = if (connected) {
+                    "Android backend bridge connected"
+                } else {
+                    "Android backend bridge reconnecting"
+                }
+                bridgeStatusView.setTextColor(
+                    if (connected) Color.rgb(90, 210, 145) else Color.rgb(255, 190, 90)
+                )
+            }
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

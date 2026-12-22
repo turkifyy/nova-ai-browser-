@@ -143,13 +143,7 @@ internal class AndroidBackendPoller(
         if (connectionState == nextState) return
         connectionState = nextState
 
-        activity.updateStatus(
-            if (connected) {
-                "Android backend bridge connected"
-            } else {
-                "Android backend bridge reconnecting"
-            }
-        )
+        activity.updateBridgeStatus(connected)
     }
 
     private fun request(
