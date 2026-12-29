@@ -42,8 +42,13 @@ class MainActivity : Activity() {
     private lateinit var backendPoller: AndroidBackendPoller
     private var showingBrowser = false
     private var webViewsAttached = false
+    private class NavigationWaiter {
+        val latch = CountDownLatch(1)
+        @Volatile var error: String? = null
+    }
+
     private val navigationLock = Any()
-    private var pageLoadLatch: CountDownLatch? = null
+    private var pageLoadWaiter: NavigationWaiter? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,7 +97,9 @@ class MainActivity : Activity() {
                 request: WebResourceRequest?,
                 error: android.webkit.WebResourceError?
             ) {
-                if (request?.isForMainFrame == true) signalNavigationComplete()
+                if (request?.isForMainFrame == true) {
+                    signalNavigationComplete(error?.description?.toString() ?: "Main-frame page load failed")
+                }
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -302,14 +309,16 @@ class MainActivity : Activity() {
                 if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
                     JSONObject().put("ok", false).put("error", "Only valid HTTP/HTTPS URLs are allowed")
                 } else {
-                    val latch = CountDownLatch(1)
-                    synchronized(navigationLock) { pageLoadLatch = latch }
+                    val waiter = NavigationWaiter()
+                    synchronized(navigationLock) { pageLoadWaiter = waiter }
                     runOnUiThread {
                         showBrowser()
                         browserWebView.loadUrl(url)
                     }
-                    val loaded = latch.await(15, TimeUnit.SECONDS)
-                    synchronized(navigationLock) { if (pageLoadLatch === latch) pageLoadLatch = null }
+                    val loaded = waiter.latch.await(15, TimeUnit.SECONDS)
+                    synchronized(navigationLock) {
+                        if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                    }
                     JSONObject().put("ok", true).put("url", url).put("loaded", loaded)
                 }
             }
@@ -792,26 +801,177 @@ class MainActivity : Activity() {
                 val amount = command.optInt("amount", 600).coerceIn(100, 1600) * if (direction == "up") -1 else 1
                 evaluateJson("""(() => { window.scrollBy({top:$amount,behavior:'instant'}); return JSON.stringify({ok:true,scrollY:window.scrollY}); })()""")
             }
-            "go_back" -> {
-                runOnUiThread { if (browserWebView.canGoBack()) browserWebView.goBack() }
-                JSONObject().put("ok", true)
-            }
-            "go_forward" -> {
-                runOnUiThread { if (browserWebView.canGoForward()) browserWebView.goForward() }
-                JSONObject().put("ok", true)
-            }
-            "reload" -> {
-                runOnUiThread { browserWebView.reload() }
-                JSONObject().put("ok", true)
-            }
+            "go_back" -> navigateBrowserHistory(forward = false)
+            "go_forward" -> navigateBrowserHistory(forward = true)
+            "reload" -> reloadBrowserPage()
             else -> JSONObject().put("ok", false).put("error", "Unsupported browser action: $action")
         }
     }
 
-    private fun signalNavigationComplete() {
+    private fun awaitBrowserNavigation(waiter: NavigationWaiter): String? {
+        if (!waiter.latch.await(15, TimeUnit.SECONDS)) {
+            synchronized(navigationLock) {
+                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+            }
+            return "Browser navigation timed out after 15 seconds"
+        }
+        return waiter.error
+    }
+
+    private fun navigateBrowserHistory(forward: Boolean): JSONObject {
+        val waiter = NavigationWaiter()
+        val setupLatch = CountDownLatch(1)
+        var canNavigate = false
+        var beforeIndex = -1
+        var beforeUrl = ""
+        var setupError: String? = null
+
+        runOnUiThread {
+            try {
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter != null) {
+                        setupError = "Another browser navigation is already in progress"
+                    } else {
+                        val history = browserWebView.copyBackForwardList()
+                        beforeIndex = history.currentIndex
+                        beforeUrl = browserWebView.url ?: ""
+                        canNavigate = if (forward) browserWebView.canGoForward() else browserWebView.canGoBack()
+
+                        if (canNavigate) {
+                            pageLoadWaiter = waiter
+                            if (forward) browserWebView.goForward() else browserWebView.goBack()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                setupError = e.message ?: "Could not start browser history navigation"
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                }
+            } finally {
+                setupLatch.countDown()
+            }
+        }
+
+        if (!setupLatch.await(5, TimeUnit.SECONDS)) {
+            synchronized(navigationLock) {
+                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+            }
+            return JSONObject().put("ok", false).put("error", "Timed out preparing browser history navigation")
+        }
+        if (setupError != null) return JSONObject().put("ok", false).put("error", setupError)
+        if (!canNavigate) {
+            val message = if (forward) "No next page is available in browser history"
+            else "No previous page is available in browser history"
+            return JSONObject().put("ok", false).put("error", message)
+        }
+
+        val navigationError = awaitBrowserNavigation(waiter)
+        if (navigationError != null) return JSONObject().put("ok", false).put("error", navigationError)
+
+        val verifyLatch = CountDownLatch(1)
+        var afterIndex = -1
+        var afterUrl = ""
+        var verifyError: String? = null
+        runOnUiThread {
+            try {
+                val history = browserWebView.copyBackForwardList()
+                afterIndex = history.currentIndex
+                afterUrl = browserWebView.url ?: ""
+            } catch (e: Exception) {
+                verifyError = e.message ?: "Could not verify browser history position"
+            } finally {
+                verifyLatch.countDown()
+            }
+        }
+
+        if (!verifyLatch.await(5, TimeUnit.SECONDS)) {
+            return JSONObject().put("ok", false).put("error", "Timed out verifying browser history position")
+        }
+        if (verifyError != null) return JSONObject().put("ok", false).put("error", verifyError)
+
+        val historyMoved = if (forward) afterIndex > beforeIndex else afterIndex < beforeIndex
+        if (!historyMoved) {
+            return JSONObject().put("ok", false)
+                .put("error", "Browser history position did not change after the navigation completed")
+                .put("url", afterUrl)
+        }
+
+        return JSONObject().put("ok", true).put("url", afterUrl)
+            .put("fromUrl", beforeUrl).put("historyIndex", afterIndex)
+    }
+
+    private fun reloadBrowserPage(): JSONObject {
+        val waiter = NavigationWaiter()
+        val setupLatch = CountDownLatch(1)
+        var beforeUrl = ""
+        var setupError: String? = null
+
+        runOnUiThread {
+            try {
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter != null) {
+                        setupError = "Another browser navigation is already in progress"
+                    } else {
+                        beforeUrl = browserWebView.url ?: ""
+                        if (beforeUrl.isBlank()) {
+                            setupError = "No browser page is available to reload"
+                        } else {
+                            pageLoadWaiter = waiter
+                            browserWebView.reload()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                setupError = e.message ?: "Could not start browser reload"
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                }
+            } finally {
+                setupLatch.countDown()
+            }
+        }
+
+        if (!setupLatch.await(5, TimeUnit.SECONDS)) {
+            synchronized(navigationLock) {
+                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+            }
+            return JSONObject().put("ok", false).put("error", "Timed out preparing browser reload")
+        }
+        if (setupError != null) return JSONObject().put("ok", false).put("error", setupError)
+
+        val navigationError = awaitBrowserNavigation(waiter)
+        if (navigationError != null) return JSONObject().put("ok", false).put("error", navigationError)
+
+        val verifyLatch = CountDownLatch(1)
+        var afterUrl = ""
+        var verifyError: String? = null
+        runOnUiThread {
+            try {
+                afterUrl = browserWebView.url ?: ""
+            } catch (e: Exception) {
+                verifyError = e.message ?: "Could not verify reloaded browser page"
+            } finally {
+                verifyLatch.countDown()
+            }
+        }
+
+        if (!verifyLatch.await(5, TimeUnit.SECONDS)) {
+            return JSONObject().put("ok", false).put("error", "Timed out verifying reloaded browser page")
+        }
+        if (verifyError != null) return JSONObject().put("ok", false).put("error", verifyError)
+
+        return JSONObject().put("ok", true).put("url", afterUrl).put("reloaded", true)
+    }
+
+    private fun signalNavigationComplete(error: String? = null) {
         synchronized(navigationLock) {
-            pageLoadLatch?.countDown()
-            pageLoadLatch = null
+            val waiter = pageLoadWaiter
+            if (waiter != null) {
+                waiter.error = error
+                waiter.latch.countDown()
+                pageLoadWaiter = null
+            }
         }
     }
 
