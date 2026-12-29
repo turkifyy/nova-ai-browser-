@@ -534,43 +534,97 @@ class MainActivity : Activity() {
             }
             "click" -> {
                 val selector = command.optString("selector", "")
-                evaluateJson("""(() => {
-                    try {
-                        const matches = document.querySelectorAll(${JSONObject.quote(selector)});
-                        if (matches.length === 0) return JSON.stringify({ok:false,error:'Element not found'});
-                        if (matches.length > 1) return JSON.stringify({ok:false,error:'Ambiguous selector: '+matches.length+' elements matched; use a unique selector'});
-                        const e = matches[0];
-
-                        let p = e;
-                        while (p && p.nodeType === 1) {
-                            const s = getComputedStyle(p);
-                            if (p.hasAttribute('hidden') ||
-                                s.display === 'none' ||
-                                s.visibility === 'hidden' ||
-                                s.visibility === 'collapse' ||
-                                Number(s.opacity) <= 0 ||
-                                s.pointerEvents === 'none') {
-                                return JSON.stringify({ok:false,error:'Element is not visible; click rejected'});
-                            }
-                            p = p.parentElement;
-                        }
-
-                        if (e.matches(':disabled')) {
-                            return JSON.stringify({ok:false,error:'Cannot click a disabled element'});
-                        }
-
-                        const r = e.getBoundingClientRect();
-                        if (!e.getClientRects().length || r.width <= 0 || r.height <= 0) {
-                            return JSON.stringify({ok:false,error:'Element has no visible area; click rejected'});
-                        }
-
-                        e.scrollIntoView({block:'center',behavior:'instant'});
-                        e.click();
-                        return JSON.stringify({ok:true,tag:e.tagName.toLowerCase(),text:(e.innerText||e.textContent||'').trim().slice(0,300)});
-                    } catch(e) {
-                        return JSON.stringify({ok:false,error:String(e)});
+                val waiter = NavigationWaiter()
+                val registered = synchronized(navigationLock) {
+                    if (pageLoadWaiter != null) {
+                        false
+                    } else {
+                        pageLoadWaiter = waiter
+                        true
                     }
-                })()""")
+                }
+
+                if (!registered) {
+                    JSONObject().put("ok", false)
+                        .put("error", "Another browser navigation is already in progress")
+                } else {
+                    val result = evaluateJson("""(() => {
+                        try {
+                            const matches = document.querySelectorAll(${JSONObject.quote(selector)});
+                            if (matches.length === 0) return JSON.stringify({ok:false,error:'Element not found'});
+                            if (matches.length > 1) return JSON.stringify({ok:false,error:'Ambiguous selector: '+matches.length+' elements matched; use a unique selector'});
+                            const e = matches[0];
+
+                            let p = e;
+                            while (p && p.nodeType === 1) {
+                                const s = getComputedStyle(p);
+                                if (p.hasAttribute('hidden') ||
+                                    s.display === 'none' ||
+                                    s.visibility === 'hidden' ||
+                                    s.visibility === 'collapse' ||
+                                    Number(s.opacity) <= 0 ||
+                                    s.pointerEvents === 'none') {
+                                    return JSON.stringify({ok:false,error:'Element is not visible; click rejected'});
+                                }
+                                p = p.parentElement;
+                            }
+
+                            if (e.matches(':disabled')) {
+                                return JSON.stringify({ok:false,error:'Cannot click a disabled element'});
+                            }
+
+                            const r = e.getBoundingClientRect();
+                            if (!e.getClientRects().length || r.width <= 0 || r.height <= 0) {
+                                return JSON.stringify({ok:false,error:'Element has no visible area; click rejected'});
+                            }
+
+                            const link = e.closest('a[href]');
+                            let navigationExpected = false;
+                            if (link && !link.hasAttribute('download')) {
+                                const target = (link.getAttribute('target') || '_self').trim().toLowerCase();
+                                if (target === '_self') {
+                                    try {
+                                        const next = new URL(link.href, location.href);
+                                        const current = new URL(location.href);
+                                        next.hash = '';
+                                        current.hash = '';
+                                        navigationExpected =
+                                            ['http:', 'https:'].includes(next.protocol) &&
+                                            next.href !== current.href;
+                                    } catch (_) {}
+                                }
+                            }
+
+                            e.scrollIntoView({block:'center',behavior:'instant'});
+                            e.click();
+                            return JSON.stringify({
+                                ok:true,
+                                tag:e.tagName.toLowerCase(),
+                                text:(e.innerText||e.textContent||'').trim().slice(0,300),
+                                navigationExpected
+                            });
+                        } catch(e) {
+                            return JSON.stringify({ok:false,error:String(e)});
+                        }
+                    })()""")
+
+                    if (!result.optBoolean("ok", false) || !result.optBoolean("navigationExpected", false)) {
+                        synchronized(navigationLock) {
+                            if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                        }
+                        result.remove("navigationExpected")
+                        result
+                    } else {
+                        val navigationError = awaitBrowserNavigation(waiter)
+                        result.remove("navigationExpected")
+                        if (navigationError != null) {
+                            result.put("ok", false).put("error", navigationError)
+                        } else {
+                            result.put("navigationCompleted", true)
+                        }
+                        result
+                    }
+                }
             }
             "type" -> {
                 val selector = command.optString("selector", "")
