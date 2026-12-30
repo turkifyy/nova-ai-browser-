@@ -580,48 +580,100 @@ class MainActivity : Activity() {
 
                             const link = e.closest('a[href]');
                             let navigationExpected = false;
+                            let nativeLinkActivation = false;
                             if (link && !link.hasAttribute('download')) {
                                 const target = (link.getAttribute('target') || '_self').trim().toLowerCase();
                                 if (target === '_self') {
                                     try {
                                         const next = new URL(link.href, location.href);
                                         const current = new URL(location.href);
-                                        next.hash = '';
-                                        current.hash = '';
+                                        nativeLinkActivation = ['http:', 'https:'].includes(next.protocol);
+                                        const nextWithoutHash = new URL(next.href);
+                                        const currentWithoutHash = new URL(current.href);
+                                        nextWithoutHash.hash = '';
+                                        currentWithoutHash.hash = '';
                                         navigationExpected =
-                                            ['http:', 'https:'].includes(next.protocol) &&
-                                            next.href !== current.href;
+                                            nativeLinkActivation &&
+                                            nextWithoutHash.href !== currentWithoutHash.href;
                                     } catch (_) {}
                                 }
                             }
 
                             e.scrollIntoView({block:'center',behavior:'instant'});
-                            e.click();
+                            if (nativeLinkActivation) {
+                                link.focus();
+                                if (document.activeElement !== link) {
+                                    return JSON.stringify({ok:false,error:'Link could not receive focus for native activation'});
+                                }
+                            } else {
+                                e.click();
+                            }
                             return JSON.stringify({
                                 ok:true,
                                 tag:e.tagName.toLowerCase(),
                                 text:(e.innerText||e.textContent||'').trim().slice(0,300),
-                                navigationExpected
+                                navigationExpected,
+                                nativeLinkActivation
                             });
                         } catch(e) {
                             return JSON.stringify({ok:false,error:String(e)});
                         }
                     })()""")
 
-                    if (!result.optBoolean("ok", false) || !result.optBoolean("navigationExpected", false)) {
+                    if (!result.optBoolean("ok", false)) {
                         synchronized(navigationLock) {
                             if (pageLoadWaiter === waiter) pageLoadWaiter = null
                         }
                         result.remove("navigationExpected")
+                        result.remove("nativeLinkActivation")
                         result
                     } else {
-                        val navigationError = awaitBrowserNavigation(waiter)
-                        result.remove("navigationExpected")
-                        if (navigationError != null) {
-                            result.put("ok", false).put("error", navigationError)
-                        } else {
-                            result.put("navigationCompleted", true)
+                        val nativeLinkActivation = result.optBoolean("nativeLinkActivation", false)
+                        var keyDispatchError: String? = null
+                        var keyDispatchTimedOut = false
+
+                        if (nativeLinkActivation) {
+                            val keyLatch = CountDownLatch(1)
+                            runOnUiThread {
+                                try {
+                                    if (!browserWebView.hasFocus()) browserWebView.requestFocus()
+                                    val downTime = SystemClock.uptimeMillis()
+                                    browserWebView.dispatchKeyEvent(KeyEvent(
+                                        downTime, downTime, KeyEvent.ACTION_DOWN,
+                                        KeyEvent.KEYCODE_ENTER, 0, 0
+                                    ))
+                                    browserWebView.dispatchKeyEvent(KeyEvent(
+                                        downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP,
+                                        KeyEvent.KEYCODE_ENTER, 0, 0
+                                    ))
+                                } catch (e: Exception) {
+                                    keyDispatchError = e.message ?: "Native link activation failed"
+                                } finally {
+                                    keyLatch.countDown()
+                                }
+                            }
+                            keyDispatchTimedOut = !keyLatch.await(5, TimeUnit.SECONDS)
                         }
+
+                        if (keyDispatchTimedOut || keyDispatchError != null) {
+                            synchronized(navigationLock) {
+                                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                            }
+                            result.put("ok", false).put("error",
+                                if (keyDispatchTimedOut) "Native link activation timed out"
+                                else keyDispatchError)
+                        } else if (!result.optBoolean("navigationExpected", false)) {
+                            synchronized(navigationLock) {
+                                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                            }
+                        } else {
+                            val navigationError = awaitBrowserNavigation(waiter)
+                            if (navigationError != null) result.put("ok", false).put("error", navigationError)
+                            else result.put("navigationCompleted", true)
+                        }
+
+                        result.remove("navigationExpected")
+                        result.remove("nativeLinkActivation")
                         result
                     }
                 }
