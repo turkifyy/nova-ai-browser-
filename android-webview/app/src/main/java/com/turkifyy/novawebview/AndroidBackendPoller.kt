@@ -83,13 +83,7 @@ internal class AndroidBackendPoller(
                     .put("id", commandId)
                     .put("result", result)
 
-                request(
-                    "POST",
-                    "/api/android-bridge/result",
-                    payload,
-                    5000,
-                    12000
-                )
+                postCommandResultWithRetry(payload)
             } catch (_: Exception) {
                 if (!running.get()) break
 
@@ -146,6 +140,48 @@ internal class AndroidBackendPoller(
         activity.updateBridgeStatus(connected)
     }
 
+    private class BackendHttpException(val statusCode: Int) :
+        IOException("Backend request failed with HTTP $statusCode")
+
+    private fun postCommandResultWithRetry(payload: JSONObject) {
+        var lastError: IOException? = null
+        val maxAttempts = 3
+
+        for (attempt in 1..maxAttempts) {
+            try {
+                val response = request(
+                    "POST",
+                    "/api/android-bridge/result",
+                    payload,
+                    5000,
+                    8000
+                )
+                if (!response.optBoolean("accepted", false)) {
+                    throw IOException("Backend did not confirm command result acceptance")
+                }
+                return
+            } catch (e: BackendHttpException) {
+                val terminalClientError =
+                    e.statusCode in 400..499 && e.statusCode != 408 && e.statusCode != 429
+                if (terminalClientError) throw e
+                lastError = e
+            } catch (e: IOException) {
+                lastError = e
+            }
+
+            if (attempt < maxAttempts) {
+                try {
+                    Thread.sleep(400L * attempt)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("Interrupted while retrying Android bridge result delivery", e)
+                }
+            }
+        }
+
+        throw lastError ?: IOException("Android bridge result delivery failed")
+    }
+
     private fun request(
         method: String,
         path: String,
@@ -194,7 +230,7 @@ internal class AndroidBackendPoller(
                 ?: ""
 
             if (status !in 200..299) {
-                throw IOException("Backend request failed with HTTP $status")
+                throw BackendHttpException(status)
             }
 
             return if (responseText.isBlank()) {
