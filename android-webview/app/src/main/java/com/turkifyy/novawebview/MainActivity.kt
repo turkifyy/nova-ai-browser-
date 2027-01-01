@@ -327,11 +327,25 @@ class MainActivity : Activity() {
             "get_page_info" -> evaluateJson(PAGE_INFO_SCRIPT)
             "get_text" -> {
                 val selector = command.optString("selector", "body")
-                evaluateJson("""(() => { try { const e=document.querySelector(${JSONObject.quote(selector)}); const isSensitive=n=>{const owner=n.closest&&n.closest('textarea,input[type="password"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]');if(owner)return true;const input=n.closest&&n.closest('input[autocomplete]');return !!(input&&/(^|\s)(current-password|new-password|one-time-code)(\s|$)/i.test(input.getAttribute('autocomplete')||''));}; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').slice(0,12000);}; return JSON.stringify({ok:!!e,text:e?safeText(e):'',error:e?null:'Element not found'}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()""")
+                evaluateJson("""(() => { try { const e=document.querySelector(${JSONObject.quote(selector)}); const isSensitive=element=>{
+                    const fieldSelector="input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]";
+                    const field=element&&element.closest?(element.matches&&element.matches(fieldSelector)?element:element.closest(fieldSelector)):null;
+                    if(!field)return false;
+                    if(field.tagName==="TEXTAREA"||field.isContentEditable||field.getAttribute("role")==="textbox"||String(field.type||"").toLowerCase()==="password")return true;
+                    const identity=[field.name||"",field.id||"",field.getAttribute("name")||"",field.getAttribute("id")||"",field.getAttribute("placeholder")||"",field.getAttribute("aria-label")||"",field.getAttribute("autocomplete")||""].join(" ").toLowerCase();
+                    return /(password|passwd|token|secret|auth|session|credential|signature|csrf|api[_-]?key|cc[_-]?(number|exp|csc)|card[_-]?(number|no)|cvv|cvc|security[_-]?code|social[_-]?security|ssn|bank[_-]?account|account[_-]?number|routing[_-]?number|one[_-]?time[_-]?code|otp|passport|national[_-]?id|tax[_-]?id|iban|swift[_-]?code|bic|date[_-]?of[_-]?birth|birth[_-]?date|dob|transaction[_-]?amount)/i.test(identity);
+                }; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').slice(0,12000);}; return JSON.stringify({ok:!!e,text:e?safeText(e):'',error:e?null:'Element not found'}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()""")
             }
             "find_elements" -> {
                 val selector = command.optString("selector", "*")
-                evaluateJson("""(() => { try { const isSensitive=n=>{const owner=n.closest&&n.closest('textarea,input[type="password"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]');if(owner)return true;const input=n.closest&&n.closest('input[autocomplete]');return !!(input&&/(^|\s)(current-password|new-password|one-time-code)(\s|$)/i.test(input.getAttribute('autocomplete')||''));}; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').trim();}; const es=[...document.querySelectorAll(${JSONObject.quote(selector)})].slice(0,40); return JSON.stringify({ok:true,count:es.length,elements:es.map(e=>({tag:e.tagName.toLowerCase(),text:safeText(e).slice(0,220),href:e.href||'',type:e.type||'',placeholder:e.placeholder||'',selector:(()=>{if(e.id)return '#'+CSS.escape(e.id);let p=e, a=[];while(p&&p.nodeType===1&&p!==document.documentElement){let s=p.tagName.toLowerCase(),par=p.parentElement;if(par){let ss=[...par.children].filter(x=>x.tagName===p.tagName);if(ss.length>1)s+=':nth-of-type('+(ss.indexOf(p)+1)+')';}a.unshift(s);p=par;}return a.join(' > ');})()}))}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()""")
+                evaluateJson("""(() => { try { const isSensitive=element=>{
+                    const fieldSelector="input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]";
+                    const field=element&&element.closest?(element.matches&&element.matches(fieldSelector)?element:element.closest(fieldSelector)):null;
+                    if(!field)return false;
+                    if(field.tagName==="TEXTAREA"||field.isContentEditable||field.getAttribute("role")==="textbox"||String(field.type||"").toLowerCase()==="password")return true;
+                    const identity=[field.name||"",field.id||"",field.getAttribute("name")||"",field.getAttribute("id")||"",field.getAttribute("placeholder")||"",field.getAttribute("aria-label")||"",field.getAttribute("autocomplete")||""].join(" ").toLowerCase();
+                    return /(password|passwd|token|secret|auth|session|credential|signature|csrf|api[_-]?key|cc[_-]?(number|exp|csc)|card[_-]?(number|no)|cvv|cvc|security[_-]?code|social[_-]?security|ssn|bank[_-]?account|account[_-]?number|routing[_-]?number|one[_-]?time[_-]?code|otp|passport|national[_-]?id|tax[_-]?id|iban|swift[_-]?code|bic|date[_-]?of[_-]?birth|birth[_-]?date|dob|transaction[_-]?amount)/i.test(identity);
+                }; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').trim();}; const es=[...document.querySelectorAll(${JSONObject.quote(selector)})].slice(0,40); return JSON.stringify({ok:true,count:es.length,elements:es.map(e=>({tag:e.tagName.toLowerCase(),text:safeText(e).slice(0,220),href:e.href||'',type:e.type||'',placeholder:e.placeholder||'',selector:(()=>{if(e.id)return '#'+CSS.escape(e.id);let p=e, a=[];while(p&&p.nodeType===1&&p!==document.documentElement){let s=p.tagName.toLowerCase(),par=p.parentElement;if(par){let ss=[...par.children].filter(x=>x.tagName===p.tagName);if(ss.length>1)s+=':nth-of-type('+(ss.indexOf(p)+1)+')';}a.unshift(s);p=par;}return a.join(' > ');})()}))}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()""")
             }
             "get_element_properties" -> {
                 val selector = command.optString("selector", "").trim()
@@ -354,6 +368,14 @@ class MainActivity : Activity() {
                                 });
                             }
 
+const isSensitive=element=>{
+                    const fieldSelector="input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]";
+                    const field=element&&element.closest?(element.matches&&element.matches(fieldSelector)?element:element.closest(fieldSelector)):null;
+                    if(!field)return false;
+                    if(field.tagName==="TEXTAREA"||field.isContentEditable||field.getAttribute("role")==="textbox"||String(field.type||"").toLowerCase()==="password")return true;
+                    const identity=[field.name||"",field.id||"",field.getAttribute("name")||"",field.getAttribute("id")||"",field.getAttribute("placeholder")||"",field.getAttribute("aria-label")||"",field.getAttribute("autocomplete")||""].join(" ").toLowerCase();
+                    return /(password|passwd|token|secret|auth|session|credential|signature|csrf|api[_-]?key|cc[_-]?(number|exp|csc)|card[_-]?(number|no)|cvv|cvc|security[_-]?code|social[_-]?security|ssn|bank[_-]?account|account[_-]?number|routing[_-]?number|one[_-]?time[_-]?code|otp|passport|national[_-]?id|tax[_-]?id|iban|swift[_-]?code|bic|date[_-]?of[_-]?birth|birth[_-]?date|dob|transaction[_-]?amount)/i.test(identity);
+                };
                             const keys = [
                                 "tagName", "id", "name", "type", "value",
                                 "checked", "selected", "disabled", "readOnly",
@@ -368,15 +390,7 @@ class MainActivity : Activity() {
                                     available.push(key);
                                     const value = element[key];
 
-                                    const sensitiveValue =
-                                        element.type === "password" ||
-                                        element instanceof HTMLTextAreaElement ||
-                                        element.isContentEditable ||
-                                        element.getAttribute("role") === "textbox" ||
-                                        element.closest('[role="textbox"]') !== null ||
-                                        /(^|\s)(current-password|new-password|one-time-code)(\s|$)/i.test(
-                                            element.getAttribute("autocomplete") || ""
-                                        );
+                                    const sensitiveValue = isSensitive(element);
 
                                     properties[key] =
                                         key === "value" && sensitiveValue ? "[REDACTED]" :
@@ -1047,14 +1061,23 @@ class MainActivity : Activity() {
         const val BRIDGE_PORT = 17878
         const val CONSOLE_URL = "http://127.0.0.1:3000/"
 
-        private const val OBSERVE_SCRIPT = """(() => { try { const visible=e=>{const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&e.getClientRects().length>0;}; const path=e=>{if(e.id)return '#'+CSS.escape(e.id);let p=e,a=[];while(p&&p.nodeType===1&&p!==document.documentElement){let s=p.tagName.toLowerCase(),par=p.parentElement;if(par){let ss=[...par.children].filter(x=>x.tagName===p.tagName);if(ss.length>1)s+=':nth-of-type('+(ss.indexOf(p)+1)+')';}a.unshift(s);p=par;}return a.join(' > ');}; const isSensitive=e=>{const owner=e.closest&&e.closest('textarea,input[type="password"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]');if(owner)return true;const input=e.closest&&e.closest('input[autocomplete]');return !!(input&&/(^|\s)(current-password|new-password|one-time-code)(\s|$)/i.test(input.getAttribute('autocomplete')||''));}; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').trim().replace(/\s+/g,' ');}; const es=[...document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[role=textbox],[onclick],[contenteditable]')].filter(visible).slice(0,80).map(e=>({selector:path(e),tag:e.tagName.toLowerCase(),text:safeText(e).slice(0,180),href:e.href||'',type:e.type||'',placeholder:e.placeholder||'',ariaLabel:e.getAttribute('aria-label')||'',value:(isSensitive(e)?'[REDACTED]':(e.value||''))})); return JSON.stringify({ok:true,url:location.href,title:document.title,readyState:document.readyState,text:document.body?safeText(document.body).slice(0,12000):'',elements:es}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()"""
+        private const val OBSERVE_SCRIPT = """(() => { try { const visible=e=>{const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&e.getClientRects().length>0;}; const path=e=>{if(e.id)return '#'+CSS.escape(e.id);let p=e,a=[];while(p&&p.nodeType===1&&p!==document.documentElement){let s=p.tagName.toLowerCase(),par=p.parentElement;if(par){let ss=[...par.children].filter(x=>x.tagName===p.tagName);if(ss.length>1)s+=':nth-of-type('+(ss.indexOf(p)+1)+')';}a.unshift(s);p=par;}return a.join(' > ');}; const isSensitive=element=>{
+                    const fieldSelector="input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]";
+                    const field=element&&element.closest?(element.matches&&element.matches(fieldSelector)?element:element.closest(fieldSelector)):null;
+                    if(!field)return false;
+                    if(field.tagName==="TEXTAREA"||field.isContentEditable||field.getAttribute("role")==="textbox"||String(field.type||"").toLowerCase()==="password")return true;
+                    const identity=[field.name||"",field.id||"",field.getAttribute("name")||"",field.getAttribute("id")||"",field.getAttribute("placeholder")||"",field.getAttribute("aria-label")||"",field.getAttribute("autocomplete")||""].join(" ").toLowerCase();
+                    return /(password|passwd|token|secret|auth|session|credential|signature|csrf|api[_-]?key|cc[_-]?(number|exp|csc)|card[_-]?(number|no)|cvv|cvc|security[_-]?code|social[_-]?security|ssn|bank[_-]?account|account[_-]?number|routing[_-]?number|one[_-]?time[_-]?code|otp|passport|national[_-]?id|tax[_-]?id|iban|swift[_-]?code|bic|date[_-]?of[_-]?birth|birth[_-]?date|dob|transaction[_-]?amount)/i.test(identity);
+                }; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').trim().replace(/\s+/g,' ');}; const es=[...document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[role=textbox],[onclick],[contenteditable]')].filter(visible).slice(0,80).map(e=>({selector:path(e),tag:e.tagName.toLowerCase(),text:safeText(e).slice(0,180),href:e.href||'',type:e.type||'',placeholder:e.placeholder||'',ariaLabel:e.getAttribute('aria-label')||'',value:(isSensitive(e)?'[REDACTED]':(e.value||''))})); return JSON.stringify({ok:true,url:location.href,title:document.title,readyState:document.readyState,text:document.body?safeText(document.body).slice(0,12000):'',elements:es}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()"""
         private const val INSPECT_DOM_SCRIPT = """(() => {
             try {
-                const isSensitive = element => {
-                    if (!element || !element.closest) return false;
-                    if (element.closest('textarea,input[type="password"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return true;
-                    const input = element.closest('input[autocomplete]');
-                    return !!(input && /(current-password|new-password|one-time-code)/i.test(input.getAttribute('autocomplete') || ''));
+                const isSensitive=element=>{
+                    const fieldSelector="input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]";
+                    const field=element&&element.closest?(element.matches&&element.matches(fieldSelector)?element:element.closest(fieldSelector)):null;
+                    if(!field)return false;
+                    if(field.tagName==="TEXTAREA"||field.isContentEditable||field.getAttribute("role")==="textbox"||String(field.type||"").toLowerCase()==="password")return true;
+                    const identity=[field.name||"",field.id||"",field.getAttribute("name")||"",field.getAttribute("id")||"",field.getAttribute("placeholder")||"",field.getAttribute("aria-label")||"",field.getAttribute("autocomplete")||""].join(" ").toLowerCase();
+                    return /(password|passwd|token|secret|auth|session|credential|signature|csrf|api[_-]?key|cc[_-]?(number|exp|csc)|card[_-]?(number|no)|cvv|cvc|security[_-]?code|social[_-]?security|ssn|bank[_-]?account|account[_-]?number|routing[_-]?number|one[_-]?time[_-]?code|otp|passport|national[_-]?id|tax[_-]?id|iban|swift[_-]?code|bic|date[_-]?of[_-]?birth|birth[_-]?date|dob|transaction[_-]?amount)/i.test(identity);
                 };
 
                 const safeText = root => {
