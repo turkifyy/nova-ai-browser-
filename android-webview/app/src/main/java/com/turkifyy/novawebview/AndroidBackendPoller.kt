@@ -23,6 +23,7 @@ internal class AndroidBackendPoller(
 
     private val allowedActions = setOf(
         "navigate",
+        "inspect_dom",
         "observe",
         "get_page_info",
         "get_text",

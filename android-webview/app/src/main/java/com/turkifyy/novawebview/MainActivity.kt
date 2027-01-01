@@ -42,8 +42,13 @@ class MainActivity : Activity() {
     private lateinit var backendPoller: AndroidBackendPoller
     private var showingBrowser = false
     private var webViewsAttached = false
+    private class NavigationWaiter {
+        val latch = CountDownLatch(1)
+        @Volatile var error: String? = null
+    }
+
     private val navigationLock = Any()
-    private var pageLoadLatch: CountDownLatch? = null
+    private var pageLoadWaiter: NavigationWaiter? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,7 +97,9 @@ class MainActivity : Activity() {
                 request: WebResourceRequest?,
                 error: android.webkit.WebResourceError?
             ) {
-                if (request?.isForMainFrame == true) signalNavigationComplete()
+                if (request?.isForMainFrame == true) {
+                    signalNavigationComplete(error?.description?.toString() ?: "Main-frame page load failed")
+                }
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -302,17 +309,20 @@ class MainActivity : Activity() {
                 if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
                     JSONObject().put("ok", false).put("error", "Only valid HTTP/HTTPS URLs are allowed")
                 } else {
-                    val latch = CountDownLatch(1)
-                    synchronized(navigationLock) { pageLoadLatch = latch }
+                    val waiter = NavigationWaiter()
+                    synchronized(navigationLock) { pageLoadWaiter = waiter }
                     runOnUiThread {
                         showBrowser()
                         browserWebView.loadUrl(url)
                     }
-                    val loaded = latch.await(15, TimeUnit.SECONDS)
-                    synchronized(navigationLock) { if (pageLoadLatch === latch) pageLoadLatch = null }
+                    val loaded = waiter.latch.await(15, TimeUnit.SECONDS)
+                    synchronized(navigationLock) {
+                        if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                    }
                     JSONObject().put("ok", true).put("url", url).put("loaded", loaded)
                 }
             }
+            "inspect_dom" -> evaluateJson(INSPECT_DOM_SCRIPT)
             "observe" -> evaluateJson(OBSERVE_SCRIPT)
             "get_page_info" -> evaluateJson(PAGE_INFO_SCRIPT)
             "get_text" -> {
@@ -792,26 +802,177 @@ class MainActivity : Activity() {
                 val amount = command.optInt("amount", 600).coerceIn(100, 1600) * if (direction == "up") -1 else 1
                 evaluateJson("""(() => { window.scrollBy({top:$amount,behavior:'instant'}); return JSON.stringify({ok:true,scrollY:window.scrollY}); })()""")
             }
-            "go_back" -> {
-                runOnUiThread { if (browserWebView.canGoBack()) browserWebView.goBack() }
-                JSONObject().put("ok", true)
-            }
-            "go_forward" -> {
-                runOnUiThread { if (browserWebView.canGoForward()) browserWebView.goForward() }
-                JSONObject().put("ok", true)
-            }
-            "reload" -> {
-                runOnUiThread { browserWebView.reload() }
-                JSONObject().put("ok", true)
-            }
+            "go_back" -> navigateBrowserHistory(forward = false)
+            "go_forward" -> navigateBrowserHistory(forward = true)
+            "reload" -> reloadBrowserPage()
             else -> JSONObject().put("ok", false).put("error", "Unsupported browser action: $action")
         }
     }
 
-    private fun signalNavigationComplete() {
+    private fun awaitBrowserNavigation(waiter: NavigationWaiter): String? {
+        if (!waiter.latch.await(15, TimeUnit.SECONDS)) {
+            synchronized(navigationLock) {
+                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+            }
+            return "Browser navigation timed out after 15 seconds"
+        }
+        return waiter.error
+    }
+
+    private fun navigateBrowserHistory(forward: Boolean): JSONObject {
+        val waiter = NavigationWaiter()
+        val setupLatch = CountDownLatch(1)
+        var canNavigate = false
+        var beforeIndex = -1
+        var beforeUrl = ""
+        var setupError: String? = null
+
+        runOnUiThread {
+            try {
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter != null) {
+                        setupError = "Another browser navigation is already in progress"
+                    } else {
+                        val history = browserWebView.copyBackForwardList()
+                        beforeIndex = history.currentIndex
+                        beforeUrl = browserWebView.url ?: ""
+                        canNavigate = if (forward) browserWebView.canGoForward() else browserWebView.canGoBack()
+
+                        if (canNavigate) {
+                            pageLoadWaiter = waiter
+                            if (forward) browserWebView.goForward() else browserWebView.goBack()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                setupError = e.message ?: "Could not start browser history navigation"
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                }
+            } finally {
+                setupLatch.countDown()
+            }
+        }
+
+        if (!setupLatch.await(5, TimeUnit.SECONDS)) {
+            synchronized(navigationLock) {
+                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+            }
+            return JSONObject().put("ok", false).put("error", "Timed out preparing browser history navigation")
+        }
+        if (setupError != null) return JSONObject().put("ok", false).put("error", setupError)
+        if (!canNavigate) {
+            val message = if (forward) "No next page is available in browser history"
+            else "No previous page is available in browser history"
+            return JSONObject().put("ok", false).put("error", message)
+        }
+
+        val navigationError = awaitBrowserNavigation(waiter)
+        if (navigationError != null) return JSONObject().put("ok", false).put("error", navigationError)
+
+        val verifyLatch = CountDownLatch(1)
+        var afterIndex = -1
+        var afterUrl = ""
+        var verifyError: String? = null
+        runOnUiThread {
+            try {
+                val history = browserWebView.copyBackForwardList()
+                afterIndex = history.currentIndex
+                afterUrl = browserWebView.url ?: ""
+            } catch (e: Exception) {
+                verifyError = e.message ?: "Could not verify browser history position"
+            } finally {
+                verifyLatch.countDown()
+            }
+        }
+
+        if (!verifyLatch.await(5, TimeUnit.SECONDS)) {
+            return JSONObject().put("ok", false).put("error", "Timed out verifying browser history position")
+        }
+        if (verifyError != null) return JSONObject().put("ok", false).put("error", verifyError)
+
+        val historyMoved = if (forward) afterIndex > beforeIndex else afterIndex < beforeIndex
+        if (!historyMoved) {
+            return JSONObject().put("ok", false)
+                .put("error", "Browser history position did not change after the navigation completed")
+                .put("url", afterUrl)
+        }
+
+        return JSONObject().put("ok", true).put("url", afterUrl)
+            .put("fromUrl", beforeUrl).put("historyIndex", afterIndex)
+    }
+
+    private fun reloadBrowserPage(): JSONObject {
+        val waiter = NavigationWaiter()
+        val setupLatch = CountDownLatch(1)
+        var beforeUrl = ""
+        var setupError: String? = null
+
+        runOnUiThread {
+            try {
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter != null) {
+                        setupError = "Another browser navigation is already in progress"
+                    } else {
+                        beforeUrl = browserWebView.url ?: ""
+                        if (beforeUrl.isBlank()) {
+                            setupError = "No browser page is available to reload"
+                        } else {
+                            pageLoadWaiter = waiter
+                            browserWebView.reload()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                setupError = e.message ?: "Could not start browser reload"
+                synchronized(navigationLock) {
+                    if (pageLoadWaiter === waiter) pageLoadWaiter = null
+                }
+            } finally {
+                setupLatch.countDown()
+            }
+        }
+
+        if (!setupLatch.await(5, TimeUnit.SECONDS)) {
+            synchronized(navigationLock) {
+                if (pageLoadWaiter === waiter) pageLoadWaiter = null
+            }
+            return JSONObject().put("ok", false).put("error", "Timed out preparing browser reload")
+        }
+        if (setupError != null) return JSONObject().put("ok", false).put("error", setupError)
+
+        val navigationError = awaitBrowserNavigation(waiter)
+        if (navigationError != null) return JSONObject().put("ok", false).put("error", navigationError)
+
+        val verifyLatch = CountDownLatch(1)
+        var afterUrl = ""
+        var verifyError: String? = null
+        runOnUiThread {
+            try {
+                afterUrl = browserWebView.url ?: ""
+            } catch (e: Exception) {
+                verifyError = e.message ?: "Could not verify reloaded browser page"
+            } finally {
+                verifyLatch.countDown()
+            }
+        }
+
+        if (!verifyLatch.await(5, TimeUnit.SECONDS)) {
+            return JSONObject().put("ok", false).put("error", "Timed out verifying reloaded browser page")
+        }
+        if (verifyError != null) return JSONObject().put("ok", false).put("error", verifyError)
+
+        return JSONObject().put("ok", true).put("url", afterUrl).put("reloaded", true)
+    }
+
+    private fun signalNavigationComplete(error: String? = null) {
         synchronized(navigationLock) {
-            pageLoadLatch?.countDown()
-            pageLoadLatch = null
+            val waiter = pageLoadWaiter
+            if (waiter != null) {
+                waiter.error = error
+                waiter.latch.countDown()
+                pageLoadWaiter = null
+            }
         }
     }
 
@@ -887,6 +1048,103 @@ class MainActivity : Activity() {
         const val CONSOLE_URL = "http://127.0.0.1:3000/"
 
         private const val OBSERVE_SCRIPT = """(() => { try { const visible=e=>{const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&e.getClientRects().length>0;}; const path=e=>{if(e.id)return '#'+CSS.escape(e.id);let p=e,a=[];while(p&&p.nodeType===1&&p!==document.documentElement){let s=p.tagName.toLowerCase(),par=p.parentElement;if(par){let ss=[...par.children].filter(x=>x.tagName===p.tagName);if(ss.length>1)s+=':nth-of-type('+(ss.indexOf(p)+1)+')';}a.unshift(s);p=par;}return a.join(' > ');}; const isSensitive=e=>{const owner=e.closest&&e.closest('textarea,input[type="password"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]');if(owner)return true;const input=e.closest&&e.closest('input[autocomplete]');return !!(input&&/(^|\s)(current-password|new-password|one-time-code)(\s|$)/i.test(input.getAttribute('autocomplete')||''));}; const safeText=root=>{if(isSensitive(root))return '[REDACTED]';const clone=root.cloneNode(true);clone.querySelectorAll('*').forEach(n=>{if(isSensitive(n)&&n.parentNode)n.replaceWith(document.createTextNode('[REDACTED]'));});return (clone.innerText||clone.textContent||'').trim().replace(/\s+/g,' ');}; const es=[...document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[role=textbox],[onclick],[contenteditable]')].filter(visible).slice(0,80).map(e=>({selector:path(e),tag:e.tagName.toLowerCase(),text:safeText(e).slice(0,180),href:e.href||'',type:e.type||'',placeholder:e.placeholder||'',ariaLabel:e.getAttribute('aria-label')||'',value:(isSensitive(e)?'[REDACTED]':(e.value||''))})); return JSON.stringify({ok:true,url:location.href,title:document.title,readyState:document.readyState,text:document.body?safeText(document.body).slice(0,12000):'',elements:es}); } catch(e) { return JSON.stringify({ok:false,error:String(e)}); } })()"""
+        private const val INSPECT_DOM_SCRIPT = """(() => {
+            try {
+                const isSensitive = element => {
+                    if (!element || !element.closest) return false;
+                    if (element.closest('textarea,input[type="password"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return true;
+                    const input = element.closest('input[autocomplete]');
+                    return !!(input && /(current-password|new-password|one-time-code)/i.test(input.getAttribute('autocomplete') || ''));
+                };
+
+                const safeText = root => {
+                    if (!root) return '';
+                    if (isSensitive(root)) return '[REDACTED]';
+                    const clone = root.cloneNode(true);
+                    if (clone.querySelectorAll) {
+                        Array.from(clone.querySelectorAll('*')).forEach(node => {
+                            if (isSensitive(node) && node.parentNode) {
+                                node.parentNode.replaceChild(document.createTextNode('[REDACTED]'), node);
+                            }
+                        });
+                    }
+                    return String(clone.innerText || clone.textContent || '')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                };
+
+                const safeUrl = raw => {
+                    try {
+                        const url = new URL(raw, location.href);
+                        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+                        Array.from(url.searchParams.keys()).forEach(key => {
+                            if (/(token|auth|password|secret|session|credential|signature|csrf|api[_-]?key)/i.test(key)) {
+                                url.searchParams.set(key, '[REDACTED]');
+                            }
+                        });
+                        url.hash = '';
+                        return url.href.slice(0, 1000);
+                    } catch (_) {
+                        return '';
+                    }
+                };
+
+                const headingNodes = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6'));
+                const headings = headingNodes.slice(0, 30).map(element => ({
+                    level: Number(element.tagName.substring(1)),
+                    text: safeText(element).slice(0, 300)
+                }));
+
+                const linkNodes = Array.from(document.querySelectorAll('a[href]'));
+                const links = linkNodes.slice(0, 30).map(anchor => ({
+                    text: safeText(anchor).slice(0, 180),
+                    url: safeUrl(anchor.href)
+                }));
+
+                const formNodes = Array.from(document.forms || []);
+                const forms = formNodes.slice(0, 12).map(form => {
+                    const fieldNodes = Array.from(form.elements || []);
+                    const fields = fieldNodes.slice(0, 30).map(field => {
+                        const sensitive = isSensitive(field);
+                        return {
+                            tag: String(field.tagName || '').toLowerCase(),
+                            name: String(field.getAttribute('name') || '').slice(0, 120),
+                            id: String(field.id || '').slice(0, 120),
+                            type: String(field.type || '').slice(0, 40),
+                            required: Boolean(field.required),
+                            disabled: Boolean(field.disabled),
+                            placeholder: sensitive ? '[REDACTED]' : String(field.placeholder || '').slice(0, 160),
+                            autocomplete: String(field.getAttribute('autocomplete') || '').slice(0, 80)
+                        };
+                    });
+                    return {
+                        action: safeUrl(form.action || location.href),
+                        method: String(form.method || 'get').toUpperCase(),
+                        field_count: fieldNodes.length,
+                        fields
+                    };
+                });
+
+                return JSON.stringify({
+                    ok: true,
+                    url: safeUrl(location.href),
+                    title: String(document.title || '').slice(0, 500),
+                    readyState: document.readyState,
+                    headings_count: headingNodes.length,
+                    headings,
+                    links_count: linkNodes.length,
+                    links,
+                    forms_count: formNodes.length,
+                    forms,
+                    body_excerpt: document.body ? safeText(document.body).slice(0, 12000) : ''
+                });
+            } catch (error) {
+                return JSON.stringify({
+                    ok: false,
+                    error: String(error).slice(0, 500)
+                });
+            }
+        })()"""
         private const val PAGE_INFO_SCRIPT = """(() => JSON.stringify({ok:true,url:location.href,title:document.title,readyState:document.readyState}))()"""
     }
 }
