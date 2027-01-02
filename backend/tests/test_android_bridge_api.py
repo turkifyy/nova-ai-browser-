@@ -91,10 +91,12 @@ class TestAndroidBridgeInspectAPI(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
-        self.assertEqual(
-            [field["value"] for field in result["fields"]],
-            ["[REDACTED]"] * 4,
-        )
+        self.assertEqual(result["ok"], True)
+        self.assertEqual(result["fields_count"], 4)
+        self.assertNotIn("fields", result)
+        self.assertNotIn("body_excerpt", result)
+        self.assertNotIn("url", result)
+        self.assertNotIn("title", result)
         for secret in (
             "dom-user", "dom-pass", "private-session",
             "private-password", "4242424242424242",
@@ -170,7 +172,11 @@ class TestAndroidBridgeInspectAPI(unittest.TestCase):
             result["inspection_mode"],
             "legacy_android_dom_fallback",
         )
-        self.assertEqual(result["headings"][0]["text"], "Welcome")
+        self.assertEqual(result["headings_count"], 1)
+        self.assertNotIn("headings", result)
+        self.assertNotIn("url", result)
+        self.assertNotIn("title", result)
+        self.assertNotIn("body_excerpt", result)
         for secret in (
             "legacy-private", "123-45-6789",
             "legacy-private-password",

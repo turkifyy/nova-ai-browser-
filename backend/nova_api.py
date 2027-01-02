@@ -452,7 +452,45 @@ async def android_bridge_inspect(_owner: str = Depends(verify_owner_token)):
             detail="Android DOM inspection result is too large.",
         )
 
-    return result
+    # Never expose page content to the NOVA frontend.
+    # Keep only bounded inspection metadata and aggregate counts.
+    if not isinstance(result, dict):
+        raise HTTPException(
+            status_code=502,
+            detail="Android WebView returned an invalid inspection result.",
+        )
+
+    if result.get("ok") is not True:
+        return {
+            "ok": False,
+            "error": "Android DOM inspection failed.",
+        }
+
+    def safe_count(count_key: str, items_key: str) -> int:
+        count = result.get(count_key)
+        if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+            return min(count, 1000000)
+        items = result.get(items_key)
+        return min(len(items), 1000000) if isinstance(items, list) else 0
+
+    ready_state = result.get("readyState", "")
+    if ready_state not in {"loading", "interactive", "complete"}:
+        ready_state = "unknown"
+
+    inspection_mode = result.get("inspection_mode", "")
+    if not isinstance(inspection_mode, str):
+        inspection_mode = ""
+
+    return {
+        "ok": True,
+        "inspection_mode": inspection_mode[:80],
+        "readyState": ready_state,
+        "headings_count": safe_count("headings_count", "headings"),
+        "links_count": safe_count("links_count", "links"),
+        "forms_count": safe_count("forms_count", "forms"),
+        "fields_count": safe_count("fields_count", "fields"),
+        "elements_truncated": result.get("elements_truncated") is True,
+    }
 
 
 @app.get("/api/diagnostics")

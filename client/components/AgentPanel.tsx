@@ -69,6 +69,17 @@ interface WorkspaceFileMeta {
   size: number;
 }
 
+interface AndroidDomInspection {
+  ok: boolean;
+  inspection_mode?: string;
+  readyState?: string;
+  headings_count?: number;
+  links_count?: number;
+  forms_count?: number;
+  fields_count?: number;
+  elements_truncated?: boolean;
+}
+
 interface AgentPanelProps {
   mode: 'ai' | 'browser';
   authToken?: string | null;
@@ -219,6 +230,9 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   const [filesDrawerOpen, setFilesDrawerOpen] = useState(false);
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [domDrawerOpen, setDomDrawerOpen] = useState(true);
+  const [androidInspection, setAndroidInspection] = useState<AndroidDomInspection | null>(null);
+  const [androidInspecting, setAndroidInspecting] = useState(false);
+  const [androidInspectError, setAndroidInspectError] = useState<string | null>(null);
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFileMeta[]>([]);
   const [workspaceFilesLoading, setWorkspaceFilesLoading] = useState(false);
   const [workspaceFilter, setWorkspaceFilter] = useState('');
@@ -228,7 +242,10 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
   const isRunning = status === 'running' || status === 'paused' || status === 'waiting_help';
-  const hasConversation = logs.length > 0 || Boolean(browserText && (browserText.url || browserText.title));
+  const hasConversation =
+    logs.length > 0 ||
+    Boolean(browserText && (browserText.url || browserText.title)) ||
+    Boolean(mode === 'ai' && androidInspection);
   const providerLabel = PROVIDER_DISPLAY_NAMES[agentSettings.llm_provider] || agentSettings.llm_provider;
   const activeModelMeta = useMemo(
     () => getModelDisplayInfo(agentSettings.llm_provider, agentSettings.llm_model_name),
@@ -854,6 +871,95 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
     </div>
   );
 
+  const inspectAndroidDom = async () => {
+    if (!authToken || !remoteBackendConfigured || androidInspecting) return;
+
+    setAndroidInspecting(true);
+    setAndroidInspectError(null);
+    try {
+      const result = await apiFetch<AndroidDomInspection>(
+        '/api/android-bridge/inspect',
+        authToken,
+        { method: 'POST', body: '{}' }
+      );
+      if (!result || result.ok !== true) {
+        throw new Error('Android DOM inspection returned an invalid result.');
+      }
+      setAndroidInspection(result);
+    } catch (error) {
+      setAndroidInspectError(
+        error instanceof Error ? error.message : 'Android DOM inspection failed.'
+      );
+    } finally {
+      setAndroidInspecting(false);
+    }
+  };
+
+  const androidInspectionPanel = mode === 'ai' ? (
+    <Surface className="p-3.5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Globe className="w-4 h-4 text-[var(--nova-accent)] shrink-0" />
+          <span className="text-sm font-semibold text-[var(--nova-text)]">Android DOM Inspect</span>
+        </div>
+        <button
+          type="button"
+          onClick={inspectAndroidDom}
+          disabled={!authToken || !remoteBackendConfigured || androidInspecting}
+          className="min-h-[38px] px-3 rounded-lg bg-[var(--nova-cta-bg)] text-[var(--nova-cta-fg)] text-xs font-medium inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        >
+          {androidInspecting ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Search className="w-3.5 h-3.5" />
+          )}
+          {androidInspecting ? 'Inspecting…' : 'Inspect Android DOM'}
+        </button>
+      </div>
+
+      {!remoteBackendConfigured && (
+        <AlertBanner tone="warning">
+          Android DOM inspection requires a configured remote NOVA backend.
+        </AlertBanner>
+      )}
+      {!authToken && (
+        <AlertBanner tone="warning">
+          Sign in to NOVA before inspecting the Android WebView.
+        </AlertBanner>
+      )}
+      {androidInspectError && (
+        <AlertBanner tone="warning">{androidInspectError}</AlertBanner>
+      )}
+
+      {androidInspection && (
+        <div className="space-y-2 text-xs text-[var(--nova-text-secondary)]">
+          <div className="font-medium text-[var(--nova-text)]">
+            DOM inspection completed successfully.
+          </div>
+          <div>
+            Page state: <span className="font-mono">{androidInspection.readyState || 'unknown'}</span>
+          </div>
+          {androidInspection.inspection_mode && (
+            <div>
+              Inspection mode: <span className="font-mono">{androidInspection.inspection_mode}</span>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <div>Headings: {androidInspection.headings_count ?? 0}</div>
+            <div>Links: {androidInspection.links_count ?? 0}</div>
+            <div>Forms: {androidInspection.forms_count ?? 0}</div>
+            <div>Fields: {androidInspection.fields_count ?? 0}</div>
+          </div>
+          {androidInspection.elements_truncated && (
+            <div className="text-[var(--nova-text-muted)]">
+              Some page elements were omitted by the inspection limit.
+            </div>
+          )}
+        </div>
+      )}
+    </Surface>
+  ) : null;
+
   // --- Idle Hero Layout ---
   if (!hasConversation) {
     return (
@@ -870,10 +976,9 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               </h2>
             </div>
           </div>
-
-          {composerBlock}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--nova-text-muted)] px-1">
+        {composerBlock}
+        {androidInspectionPanel}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--nova-text-muted)] px-1">
             <span>
               {mode === 'browser'
                 ? `${
@@ -1185,6 +1290,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
           Browser Agent is paused and waiting for your assistance. Enter your guidance below and press submit to continue.
         </AlertBanner>
       )}
+
+      {androidInspectionPanel}
 
       {mode === 'browser' && domDrawerOpen && browserText && (browserText.url || browserText.title) && (
         <Surface className="p-3.5 space-y-2">
