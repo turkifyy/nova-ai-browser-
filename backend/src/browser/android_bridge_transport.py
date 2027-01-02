@@ -4,8 +4,17 @@ import asyncio
 import uuid
 from typing import Any, Dict, Optional
 
+from .android_dom_privacy import sanitize_android_inspection_result
+
+SANITIZED_ANDROID_READ_ACTIONS = frozenset({
+    "inspect_dom", "observe", "get_page_info",
+    "get_text", "find_elements", "get_element_properties",
+    "select_option",
+})
+
 ALLOWED_ANDROID_ACTIONS = frozenset({
     "navigate",
+    "inspect_dom",
     "observe",
     "get_page_info",
     "get_text",
@@ -55,10 +64,13 @@ class AndroidBridgeTransport:
         await self._commands.put(command)
 
         try:
-            return await asyncio.wait_for(
+            result = await asyncio.wait_for(
                 future,
                 timeout=max(1.0, min(float(timeout_sec), 120.0)),
             )
+            if action in SANITIZED_ANDROID_READ_ACTIONS:
+                return sanitize_android_inspection_result(result)
+            return result
         except asyncio.TimeoutError as exc:
             raise TimeoutError(
                 f"Android bridge command timed out: {action}"

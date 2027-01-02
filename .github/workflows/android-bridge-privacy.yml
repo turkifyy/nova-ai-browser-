@@ -1,0 +1,43 @@
+name: Android Bridge Privacy Regression
+
+on:
+  push:
+    branches:
+      - nova-android-integration-staging
+    paths:
+      - "backend/src/browser/android_dom_privacy.py"
+      - "backend/src/browser/android_bridge_transport.py"
+      - "backend/tests/test_android_dom_privacy.py"
+      - "backend/tests/test_android_bridge_transport.py"
+      - ".github/workflows/android-bridge-privacy.yml"
+  pull_request:
+    branches:
+      - nova-android-integration-staging
+    paths:
+      - "backend/src/browser/android_dom_privacy.py"
+      - "backend/src/browser/android_bridge_transport.py"
+      - "backend/tests/test_android_dom_privacy.py"
+      - "backend/tests/test_android_bridge_transport.py"
+      - ".github/workflows/android-bridge-privacy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run privacy and bridge regression tests
+        working-directory: backend
+        run: |
+          python -m unittest tests.test_android_dom_privacy tests.test_android_bridge_transport -v
+          python -m py_compile src/browser/android_dom_privacy.py src/browser/android_bridge_transport.py tests/test_android_dom_privacy.py tests/test_android_bridge_transport.py
