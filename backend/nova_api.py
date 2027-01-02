@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from nova_diag import collect_diagnostics
 from src.browser.dom_runner import build_dom_only_options
 from src.browser.android_bridge_transport import ANDROID_BRIDGE_TRANSPORT
+from src.browser.android_dom_privacy import sanitize_android_inspection_result
 from src.integrations import cloudflare_client, github_client
 from src.patches import patch_manager
 from src.utils import config as llm_config
@@ -259,6 +260,199 @@ async def android_bridge_result(
     if not accepted:
         raise HTTPException(status_code=404, detail="Command expired or unknown.")
     return {"ok": True, "accepted": True}
+
+
+@app.post("/api/android-bridge/inspect")
+async def android_bridge_inspect(_owner: str = Depends(verify_owner_token)):
+    connected = await ANDROID_BRIDGE_TRANSPORT.wait_for_client(
+        timeout_sec=4.0,
+        max_age_sec=35.0,
+    )
+    if not connected:
+        raise HTTPException(
+            status_code=503,
+            detail="Android WebView bridge is not connected. Open NOVA on the Android device and retry.",
+        )
+
+    try:
+        result = await ANDROID_BRIDGE_TRANSPORT.submit(
+            "inspect_dom",
+            {},
+            timeout_sec=12.0,
+        )
+
+        # Older installed Android companions do not yet know inspect_dom.
+        # Fall back only for that explicit allowlist rejection.
+        unsupported = (
+            isinstance(result, dict)
+            and result.get("ok") is False
+            and "Unsupported Android bridge action" in str(result.get("error", ""))
+        )
+
+        if unsupported:
+            observation = await ANDROID_BRIDGE_TRANSPORT.submit(
+                "observe",
+                {},
+                timeout_sec=12.0,
+            )
+            if not isinstance(observation, dict) or observation.get("ok") is not True:
+                result = observation if isinstance(observation, dict) else {
+                    "ok": False,
+                    "error": "Android observe returned an invalid result.",
+                }
+            else:
+                # Query headings independently so they cannot be lost
+                # behind the mixed-selector result limit.
+                heading_details = await ANDROID_BRIDGE_TRANSPORT.submit(
+                    "find_elements",
+                    {"selector": "h1,h2,h3,h4,h5,h6"},
+                    timeout_sec=8.0,
+                )
+                if (
+                    not isinstance(heading_details, dict)
+                    or heading_details.get("ok") is not True
+                ):
+                    heading_details = {"ok": False, "elements": [], "count": 0}
+
+                heading_elements = heading_details.get("elements", [])
+                if not isinstance(heading_elements, list):
+                    heading_elements = []
+                heading_elements = [
+                    item for item in heading_elements if isinstance(item, dict)
+                ]
+
+                details = await ANDROID_BRIDGE_TRANSPORT.submit(
+                    "find_elements",
+                    {
+                        "selector": "a[href],form,input,textarea,select,button"
+                    },
+                    timeout_sec=8.0,
+                )
+
+                if not isinstance(details, dict) or details.get("ok") is not True:
+                    details = {"ok": False, "elements": [], "count": 0}
+
+                elements = details.get("elements", [])
+                if not isinstance(elements, list):
+                    elements = []
+                elements = [item for item in elements if isinstance(item, dict)]
+
+                def safe_url(raw: Any) -> str:
+                    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+                    try:
+                        parts = urlsplit(str(raw or ""))
+                        if parts.scheme not in {"http", "https"} or not parts.netloc:
+                            return ""
+                        sensitive_markers = (
+                            "token", "auth", "password", "secret", "session",
+                            "credential", "signature", "csrf", "api_key", "api-key",
+                        )
+                        query = [
+                            (key, "[REDACTED]" if any(
+                                marker in key.lower() for marker in sensitive_markers
+                            ) else value)
+                            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+                        ]
+                        return urlunsplit((
+                            parts.scheme,
+                            parts.netloc,
+                            parts.path,
+                            urlencode(query),
+                            "",
+                        ))[:1000]
+                    except (TypeError, ValueError):
+                        return ""
+
+                headings = [
+                    {
+                        "level": int(str(item.get("tag", ""))[1]),
+                        "text": str(item.get("text", ""))[:300],
+                    }
+                    for item in heading_elements
+                    if len(str(item.get("tag", ""))) == 2
+                    and str(item.get("tag", "")).lower() in {
+                        "h1", "h2", "h3", "h4", "h5", "h6"
+                    }
+                ]
+
+                links = [
+                    {
+                        "text": str(item.get("text", ""))[:180],
+                        "url": safe_url(item.get("href", "")),
+                    }
+                    for item in elements
+                    if str(item.get("tag", "")).lower() == "a"
+                ]
+
+                forms = [
+                    {
+                        "selector": str(item.get("selector", ""))[:500],
+                        "text": str(item.get("text", ""))[:500],
+                    }
+                    for item in elements
+                    if str(item.get("tag", "")).lower() == "form"
+                ]
+
+                fields = [
+                    {
+                        "tag": str(item.get("tag", "")).lower()[:20],
+                        "text": str(item.get("text", ""))[:180],
+                        "type": str(item.get("type", ""))[:40],
+                        "placeholder": str(item.get("placeholder", ""))[:160],
+                        "selector": str(item.get("selector", ""))[:500],
+                    }
+                    for item in elements
+                    if str(item.get("tag", "")).lower()
+                    in {"input", "textarea", "select", "button"}
+                ]
+
+                result = {
+                    "ok": True,
+                    "inspection_mode": "legacy_android_dom_fallback",
+                    "url": safe_url(observation.get("url", "")),
+                    "title": str(observation.get("title", ""))[:500],
+                    "readyState": str(observation.get("readyState", ""))[:40],
+                    "headings_count": len(headings),
+                    "headings": headings,
+                    "links_count": len(links),
+                    "links": links,
+                    "forms_count": len(forms),
+                    "forms": forms,
+                    "fields_count": len(fields),
+                    "fields": fields,
+                    "body_excerpt": str(observation.get("text", ""))[:12000],
+                    "elements_truncated": int(details.get("count", 0) or 0) >= 40,
+                }
+
+    except TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Timed out waiting for the Android WebView DOM inspection result.",
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Android DOM inspection command was rejected: {str(exc)[:200]}",
+        )
+
+    result = sanitize_android_inspection_result(result)
+
+    try:
+        encoded = json.dumps(result, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=502,
+            detail="Android WebView returned an invalid inspection result.",
+        )
+
+    if len(encoded) > 256 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="Android DOM inspection result is too large.",
+        )
+
+    return result
 
 
 @app.get("/api/diagnostics")
